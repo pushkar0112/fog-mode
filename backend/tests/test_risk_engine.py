@@ -229,6 +229,23 @@ class TestCancellationAndThresholds:
         )
         assert safe.risk_score < caution.risk_score < high.risk_score < missed.risk_score
 
+    def test_high_risk_score_scales_from_configured_threshold(self):
+        custom = thresholds(
+            caution_buffer_minutes=40,
+            high_risk_buffer_minutes=10,
+        )
+        # Arrival delayed 72 min -> buffer = -12? Use a buffer just below the new threshold:
+        # 90 available - 10 cutoff - (12 + 8) required = 60 baseline.
+        # Delaying arrival by 52 min gives buffer = 8, which is below 10 but above 5.
+        result = evaluate_connection(
+            context(first_train_estimated_arrival=ARRIVAL + timedelta(minutes=52)),
+            custom,
+        )
+        assert result.risk_level is RiskLevel.HIGH_RISK
+        assert result.connection_buffer_minutes == 8.0
+        # With the configured threshold (10), 8 is two minutes past the anchor, so score > 70.
+        assert result.risk_score > 70
+
     def test_invalid_thresholds_are_rejected(self):
         with pytest.raises(ValueError):
             RiskThresholds(caution_buffer_minutes=5, high_risk_buffer_minutes=10)

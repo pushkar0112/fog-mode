@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
@@ -40,6 +40,9 @@ const NAV = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
   const { mutate } = useSWRConfig();
   const { toast } = useToast();
   const [refreshing, setRefreshing] = useState(false);
@@ -49,7 +52,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const unread = data?.unread_notifications ?? 0;
   const provider = data?.provider;
-  const activeJourney = data?.active_journeys?.[0];
+  const routeJourneyId = pathname.match(/^\/journeys\/([0-9a-fA-F-]{36})/)?.[1];
+  const activeJourney =
+    (routeJourneyId
+      ? data?.active_journeys?.find((journey) => journey.id === routeJourneyId)
+      : null) ?? data?.active_journeys?.[0];
 
   async function refreshAll() {
     setRefreshing(true);
@@ -71,6 +78,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       setRefreshing(false);
     }
   }
+
+  useEffect(() => {
+    if (!open) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const fallbackFocus = menuButtonRef.current;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeButtonRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+        return;
+      }
+      if (event.key !== "Tab" || !drawerRef.current) return;
+      const focusable = Array.from(
+        drawerRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.offsetParent !== null);
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+      (previousFocus ?? fallbackFocus)?.focus();
+    };
+  }, [open]);
 
   const isActive = (href: string) =>
     pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`));
@@ -102,10 +147,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ) : null}
           </Link>
           <button
+            ref={menuButtonRef}
             type="button"
             onClick={() => setOpen(true)}
             className="rounded-full p-2.5 text-ink-700 hover:bg-ink-900/5"
             aria-label="Open menu"
+            aria-controls="mobile-navigation"
             aria-expanded={open}
           >
             <Menu className="h-5 w-5" />
@@ -121,13 +168,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             aria-label="Close menu"
             onClick={() => setOpen(false)}
           />
-          <div className="absolute inset-y-0 right-0 w-[86%] max-w-sm overflow-y-auto bg-mist-50 p-5 shadow-2xl">
+          <div
+            ref={drawerRef}
+            id="mobile-navigation"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Main navigation"
+            className="absolute inset-y-0 right-0 w-[86%] max-w-sm overflow-y-auto bg-mist-50 p-5 shadow-2xl"
+          >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <LogoMark />
                 <span className="text-[15px] font-semibold tracking-[-0.03em]">Fog Mode</span>
               </div>
               <button
+                ref={closeButtonRef}
                 type="button"
                 onClick={() => setOpen(false)}
                 className="rounded-full p-2 text-ink-500 hover:bg-ink-900/5"

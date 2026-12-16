@@ -10,7 +10,7 @@ export function LegTimeline({ legs }: { legs: JourneyLeg[] }) {
         const last = index === legs.length - 1;
         const delayed = (leg.delay_minutes ?? 0) > 0;
         return (
-          <li key={leg.id} className="relative grid grid-cols-[64px_1fr] gap-4 pb-5 last:pb-0">
+          <li key={leg.id} className="relative grid grid-cols-[64px_minmax(0,1fr)] gap-4 pb-5 last:pb-0">
             <div className="relative pt-1 text-right">
               <p className="font-mono text-sm font-semibold tabular-nums text-ink-900">
                 {formatTime(leg.scheduled_departure)}
@@ -18,17 +18,17 @@ export function LegTimeline({ legs }: { legs: JourneyLeg[] }) {
               <p className="font-mono text-[10px] text-ink-400">{leg.from_station.code}</p>
             </div>
 
-            <div className="relative border-l border-dashed border-ink-900/15 pl-5">
+            <div className="relative min-w-0 border-l border-dashed border-ink-900/15 pl-5">
               <span className="absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-signal-500" />
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-semibold text-ink-900">{leg.from_station.name}</p>
-                  <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-ink-400">
-                    <TrainFront className="h-3 w-3" />
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[10px] text-ink-400">
+                    <TrainFront className="h-3 w-3 shrink-0" />
                     {leg.train.number} · {leg.train.name}
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {leg.platform_from ? (
                     <Badge tone="outline">PF {leg.platform_from}</Badge>
                   ) : null}
@@ -42,7 +42,7 @@ export function LegTimeline({ legs }: { legs: JourneyLeg[] }) {
               </div>
 
               <div className="mt-3 rounded-xl border border-ink-900/[0.07] bg-mist-50 px-3 py-2">
-                <p className="flex items-center gap-1.5 text-xs text-ink-500">
+                <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-ink-500">
                   <Clock3 className="h-3.5 w-3.5 text-ink-300" />
                   Scheduled arrival{" "}
                   <span className="font-mono font-medium text-ink-800">
@@ -77,8 +77,8 @@ export function LegTimeline({ legs }: { legs: JourneyLeg[] }) {
                   </div>
                 </div>
               ) : (
-                <p className="mt-2 flex items-center gap-1 font-mono text-[10px] text-ink-400">
-                  <MapPin className="h-3 w-3" /> Arrives {leg.to_station.name} ·{" "}
+                <p className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-0.5 font-mono text-[10px] text-ink-400">
+                  <MapPin className="h-3 w-3 shrink-0" /> Arrives {leg.to_station.name} ·{" "}
                   {formatTime(leg.estimated_arrival ?? leg.scheduled_arrival)}
                 </p>
               )}

@@ -3,8 +3,10 @@ import {
   formatDuration,
   formatFreshness,
   formatSignedMinutes,
+  addDaysISO,
   formatTime,
   initials,
+  localISODate,
   pluralize,
 } from "@/lib/format";
 
@@ -33,6 +35,14 @@ describe("format helpers", () => {
     expect(formatFreshness(10)).toBe("Just now");
     expect(formatFreshness(120)).toBe("2 min ago");
     expect(formatFreshness(7200)).toBe("2 hr ago");
+  });
+
+  it("computes calendar dates in IST rather than host local time", () => {
+    // 18:31 UTC is 00:01 IST on the next day.
+    expect(localISODate(new Date("2026-12-16T18:31:00Z"))).toBe("2026-12-17");
+    expect(localISODate(new Date("2026-12-16T18:29:00Z"))).toBe("2026-12-16");
+    expect(addDaysISO(0, new Date("2026-12-16T20:00:00Z"))).toBe("2026-12-17");
+    expect(addDaysISO(1, new Date("2026-12-16T20:00:00Z"))).toBe("2026-12-18");
   });
 
   it("formats initials and pluralization", () => {

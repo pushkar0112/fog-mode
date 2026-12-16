@@ -253,6 +253,7 @@ export default function PlannerPage() {
                     key={option}
                     type="button"
                     onClick={() => setMode(option)}
+                    aria-pressed={mode === option}
                     className={cn(
                       "rounded-full px-3 py-1 text-[10px] font-semibold capitalize transition-colors",
                       mode === option ? "bg-white text-ink-900 shadow-sm" : "text-ink-400",

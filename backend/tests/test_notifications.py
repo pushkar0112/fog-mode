@@ -55,7 +55,8 @@ def test_risk_transition_notification_is_deduplicated(db):
     )
     analysis = latest_analyses(db, journey.id)[0]
     dedupe_key = (
-        f"risk:{journey.id}:{analysis.from_leg_id}:{analysis.to_leg_id}:{analysis.risk_level}"
+        f"risk:{journey.id}:{analysis.from_leg_id}:{analysis.to_leg_id}:"
+        f"{analysis.risk_level}:{analysis.id}"
     )
     db.execute(delete(Notification).where(Notification.dedupe_key == dedupe_key))
     db.commit()

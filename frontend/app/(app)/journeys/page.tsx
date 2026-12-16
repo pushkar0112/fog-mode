@@ -109,6 +109,7 @@ export default function JourneysPage() {
               key={option}
               type="button"
               onClick={() => setFilter(option)}
+              aria-pressed={filter === option}
               className={cn(
                 "rounded-full px-3.5 py-1.5 text-[11px] font-semibold capitalize transition-colors",
                 filter === option ? "bg-ink-900 text-white" : "text-ink-500 hover:text-ink-900",

@@ -27,7 +27,8 @@ NEXT_PUBLIC_API_BASE_URL=/api/v1
 BACKEND_INTERNAL_URL=http://127.0.0.1:8000
 ```
 
-Requests to `/api/*` are rewritten to the FastAPI service by `next.config.ts`.
+Requests to `/api/*` are proxied to the FastAPI service at request time by
+`app/api/[...path]/route.ts`, which reads `BACKEND_INTERNAL_URL` from the runtime environment.
 
 ## Structure
 

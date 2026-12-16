@@ -115,8 +115,8 @@ export default function SettingsPage() {
         }
       />
 
-      <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
-        <div className="space-y-5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.3fr_1fr]">
+        <div className="min-w-0 space-y-5">
           <Card className="p-5 sm:p-6">
             <CardHeader
               eyebrow="Identity"
@@ -142,11 +142,11 @@ export default function SettingsPage() {
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink-900 text-[10px] font-semibold text-white">
                 <UserRound className="h-4 w-4" />
               </span>
-              <div>
-                <p className="text-xs font-semibold text-ink-800">{data.full_name}</p>
-                <p className="font-mono text-[10px] text-ink-400">{data.id}</p>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-semibold text-ink-800">{data.full_name}</p>
+                <p className="truncate font-mono text-[10px] text-ink-400">{data.id}</p>
               </div>
-              <Badge tone="outline" className="ml-auto">
+              <Badge tone="outline" className="ml-auto shrink-0 whitespace-nowrap">
                 {data.is_demo ? "demo user" : "user"}
               </Badge>
             </div>
@@ -160,21 +160,21 @@ export default function SettingsPage() {
             />
             <div className="mt-3 divide-y divide-ink-900/[0.06]">
               <Switch
-                id="email"
+                id="email-notifications"
                 checked={form.email_notifications}
                 onChange={(value) => update("email_notifications", value)}
                 label="Email"
                 description="Receive delay and risk summaries by email."
               />
               <Switch
-                id="sms"
+                id="sms-notifications"
                 checked={form.sms_notifications}
                 onChange={(value) => update("sms_notifications", value)}
                 label="SMS"
                 description="Text alerts for critical connection changes."
               />
               <Switch
-                id="push"
+                id="push-notifications"
                 checked={form.push_notifications}
                 onChange={(value) => update("push_notifications", value)}
                 label="Push"

@@ -77,7 +77,7 @@ All values are environment-driven (`backend/app/core/config.py`). The important 
 | `TRAIN_DATA_PROVIDER` | `mock` | Unknown values fall back to the mock with a warning |
 | `RISK_*` | see [RISK_ENGINE.md](RISK_ENGINE.md) | Buffer, cutoff and freshness thresholds |
 | `RATE_LIMIT_PER_MINUTE` | 240 | Per-client middleware limit |
-| `BACKEND_INTERNAL_URL` | `http://127.0.0.1:8000` | Next.js rewrite target |
+| `BACKEND_INTERNAL_URL` | `http://127.0.0.1:8000` | Runtime Next.js API proxy target |
 
 ## Testing
 
@@ -153,17 +153,36 @@ if the recorded dates or freshness have expired.
 
 ## Container images
 
-The local Compose file runs PostgreSQL only. Standalone images are provided for the API and web app:
+The frontend proxies `/api/*` through the runtime route `frontend/app/api/[...path]/route.ts`.
+`BACKEND_INTERNAL_URL` is read per request, so it can be changed when a container starts without
+rebuilding the image.
+
+### Compose (PostgreSQL + API + web)
+
+The local Compose file keeps PostgreSQL in the default profile and puts the API and web services
+in the `app` profile:
+
+```bash
+docker compose -f infrastructure/local/docker-compose.yml --profile app up -d --build
+docker compose -f infrastructure/local/docker-compose.yml --profile app exec api python -m app.db.seed
+```
+
+The API container applies Alembic migrations at startup. The web container receives
+`BACKEND_INTERNAL_URL=http://api:8000` from Compose. Host ports can be changed with `API_PORT` and
+`WEB_PORT`, and `DOCKER_DATABASE_URL` overrides the API database URL.
+
+### Standalone images
 
 ```bash
 docker build -t fogmode-api:local backend
 docker build -t fogmode-web:local frontend
 ```
 
-Run them with `DATABASE_URL` pointing at `host.docker.internal:5432`, publish ports 8000/3000, and
-set `BACKEND_INTERNAL_URL=http://<api-container>:8000` for the frontend. Apply migrations inside the
-API image before starting it (`docker run … alembic upgrade head`). Both images were built
-successfully for this revision.
+Run the API with `DATABASE_URL` pointing at the PostgreSQL host and apply migrations first
+(`alembic upgrade head`). Run the web image with `BACKEND_INTERNAL_URL=http://<api-host>:8000`
+pointing at the API container on the same Docker network; the value is read at runtime, not baked
+into the build. The API must be reachable from the web container, not from the web container's
+`localhost`.
 
 ## Monitoring worker
 
@@ -185,7 +204,7 @@ observation; the mock only creates a new observation when a delay or stale statu
 | `connection refused` on :5432 | `make db-up`; wait for the health check |
 | `station/train not found` after adding data | Re-run `make seed` |
 | Demo scenarios show `Unverified` | Statuses older than 15 minutes; press **Run all scenarios** or re-seed |
-| Frontend cannot reach API | Check the backend on :8000 and `BACKEND_INTERNAL_URL` in `frontend/.env.local` |
+| Frontend cannot reach API | Check the backend on :8000 and `BACKEND_INTERNAL_URL` in `frontend/.env.local` (or the web container environment) |
 | HMR/hydration blocked from `127.0.0.1` | Use `http://localhost:3000` |
 | Playwright asks for WebKit | The mobile project runs Chromium; install with `npx playwright install chromium` |
 | Port already in use | Stop the old process or run `lsof -i :3000` / `lsof -i :8000` |

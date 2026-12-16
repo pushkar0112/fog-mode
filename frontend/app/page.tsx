@@ -66,7 +66,7 @@ export default function LandingPage() {
       <div className="grid-paper pointer-events-none absolute inset-x-0 top-0 h-[720px]" />
 
       <header className="relative z-20 mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
-        <Link href="/" className="flex items-center gap-2.5">
+        <Link href="/" className="flex shrink-0 items-center gap-2.5">
           <span className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-[11px] bg-ink-900">
             <span className="absolute inset-x-0 top-2.5 h-[1.5px] rounded-full bg-signal-300/80" />
             <span className="absolute inset-x-1 top-[17px] h-[1.5px] rounded-full bg-signal-300/50" />
@@ -77,7 +77,7 @@ export default function LandingPage() {
             <p className="text-[16px] font-semibold leading-none tracking-[-0.04em] text-ink-900">
               Fog Mode
             </p>
-            <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.18em] text-ink-400">
+            <p className="mt-1 hidden font-mono text-[9px] uppercase tracking-[0.18em] text-ink-400 sm:block">
               connection intelligence
             </p>
           </div>
@@ -96,8 +96,13 @@ export default function LandingPage() {
             Demo
           </a>
         </nav>
-        <Link href="/dashboard" className={buttonClass("primary", "sm")}>
-          Open dashboard <ArrowUpRight className="h-3.5 w-3.5" />
+        <Link
+          href="/dashboard"
+          className={buttonClass("primary", "sm", "shrink-0 whitespace-nowrap")}
+        >
+          <span className="lg:hidden">Dashboard</span>
+          <span className="hidden lg:inline">Open dashboard</span>
+          <ArrowUpRight className="h-3.5 w-3.5" />
         </Link>
       </header>
 
@@ -234,7 +239,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="absolute -bottom-5 -left-3 rounded-2xl border border-ink-900/10 bg-ink-950 p-3.5 text-white shadow-xl sm:-left-8">
+            <div className="relative z-10 mt-4 ml-2 w-fit rounded-2xl border border-ink-900/10 bg-ink-950 p-3.5 text-white shadow-xl sm:ml-6">
               <div className="flex items-center gap-2">
                 <span className="relative flex h-2 w-2">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-signal-400 opacity-60" />

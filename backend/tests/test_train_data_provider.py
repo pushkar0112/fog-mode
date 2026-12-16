@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete
 
+from app.core.config import settings
 from app.models import Train, TrainStatusSnapshot
 from app.services.train_data.service import TrainDataService
 
@@ -114,6 +115,13 @@ def test_running_status_reads_latest_snapshot(db):
             )
         )
         db.commit()
+
+
+def test_baseline_running_status_uses_configured_stale_window(db, monkeypatch):
+    monkeypatch.setattr(settings, "risk_stale_data_seconds", 60)
+    status = TrainDataService(db).provider.get_running_status("FM1002", date(2030, 1, 1))
+    assert status is not None
+    assert status.stale_after_seconds == 60
 
 
 def test_provider_health_is_explicitly_simulated(db):

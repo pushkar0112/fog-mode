@@ -36,8 +36,10 @@ not depend on FastAPI, SQLAlchemy or the provider implementation beyond narrow d
   normalises errors; `types/api.ts` mirrors response schemas.
 - **Presentation helpers** (`lib/risk.ts`, `lib/format.ts`) keep verdict labels, colours and
   timezone-safe formatting consistent across pages.
-- **Proxy** — `next.config.ts` rewrites `/api/:path*` to `BACKEND_INTERNAL_URL` so the browser only
-  talks to one origin. `allowedDevOrigins` permits both `localhost` and `127.0.0.1` in development.
+- **Proxy** — `app/api/[...path]/route.ts` forwards `/api/*` to `BACKEND_INTERNAL_URL` at request
+  time so the browser talks to one origin and container deployments can set the backend host at
+  runtime. `next.config.ts` sets `allowedDevOrigins` to permit both `localhost` and `127.0.0.1` in
+  development.
 
 ### API (`backend/app/api/`)
 

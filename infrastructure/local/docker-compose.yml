@@ -21,5 +21,35 @@ services:
       timeout: 3s
       retries: 12
 
+  api:
+    build:
+      context: ../../backend
+    profiles: ["app"]
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-postgresql+psycopg://fogmode:fogmode@postgres:5432/fogmode}
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      TRAIN_DATA_PROVIDER: mock
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ../../frontend
+    profiles: ["app"]
+    restart: unless-stopped
+    environment:
+      # Read at request time by app/api/[...path]/route.ts.
+      BACKEND_INTERNAL_URL: http://api:8000
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      - api
+
 volumes:
   fogmode_pgdata:

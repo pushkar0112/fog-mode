@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter
 from sqlalchemy import func, select
@@ -11,29 +11,58 @@ from app.core.constants import RiskLevel
 from app.models import Notification
 from app.schemas.dashboard import DashboardSummaryOut, RiskCounts
 from app.services.journeys import list_journeys
-from app.services.monitor import latest_analyses
-from app.services.train_data.service import TrainDataService
+from app.services.monitor import latest_analyses_by_journey
+from app.services.train_data.service import TrainDataService, today_in_timezone
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
+
+
+def pick_next_departure(journeys: list, now: datetime) -> dict | None:
+    """Return the earliest scheduled departure that is still in the future.
+
+    Departures are compared as timezone-aware instants, so overnight legs and
+    journeys crossing midnight are handled without date-only shortcuts.
+    """
+    next_departure: dict | None = None
+    for journey in journeys:
+        legs = sorted(journey.legs, key=lambda leg: leg.sequence)
+        for leg in legs:
+            if leg.scheduled_departure <= now:
+                continue
+            if (
+                next_departure is not None
+                and leg.scheduled_departure >= next_departure["departure"]
+            ):
+                continue
+            next_departure = {
+                "journey_id": str(journey.id),
+                "journey_name": journey.name,
+                "train_number": leg.train.number,
+                "train_name": leg.train.name,
+                "station_code": leg.from_station.code,
+                "station_name": leg.from_station.name,
+                "departure": leg.scheduled_departure,
+            }
+    return next_departure
 
 
 @router.get("/summary", response_model=DashboardSummaryOut)
 def dashboard_summary(db: DbSession, user: CurrentUser) -> dict:
     now = datetime.now(UTC)
+    today = today_in_timezone(now=now)
     journeys = [
         journey
         for journey in list_journeys(db, user, status="active")
-        if journey.travel_date >= date.today()
+        if journey.travel_date >= today
     ]
     counts = RiskCounts()
     summaries = []
     actions: list[str] = []
-    next_departure: dict | None = None
-    all_analyses = []
+    analyses_by_journey = latest_analyses_by_journey(db, [journey.id for journey in journeys])
+    data_service = TrainDataService(db)
 
     for journey in journeys:
-        analyses = latest_analyses(db, journey.id)
-        all_analyses.extend(analyses)
+        analyses = analyses_by_journey.get(journey.id, [])
         for analysis in analyses:
             if hasattr(counts, analysis.risk_level):
                 setattr(counts, analysis.risk_level, getattr(counts, analysis.risk_level) + 1)
@@ -47,26 +76,12 @@ def dashboard_summary(db: DbSession, user: CurrentUser) -> dict:
                 if action not in actions:
                     actions.append(action)
 
-        summary = journey_summary(db, journey, analyses=analyses, now=now)
+        summary = journey_summary(
+            db, journey, analyses=analyses, now=now, data_service=data_service
+        )
         summaries.append(summary)
-        legs = sorted(journey.legs, key=lambda leg: leg.sequence)
-        for leg in legs:
-            if (
-                next_departure is not None
-                and leg.scheduled_departure >= next_departure["departure"]
-            ):
-                continue
-            if leg.scheduled_departure < now and leg.scheduled_departure.date() != now.date():
-                continue
-            next_departure = {
-                "journey_id": str(journey.id),
-                "journey_name": journey.name,
-                "train_number": leg.train.number,
-                "train_name": leg.train.name,
-                "station_code": leg.from_station.code,
-                "station_name": leg.from_station.name,
-                "departure": leg.scheduled_departure,
-            }
+
+    next_departure = pick_next_departure(journeys, now)
 
     unread = (
         db.scalar(

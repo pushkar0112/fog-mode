@@ -22,7 +22,8 @@ from app.services.journeys import (
     list_journeys,
     update_journey,
 )
-from app.services.monitor import latest_analyses, refresh_journey
+from app.services.monitor import latest_analyses, latest_analyses_by_journey, refresh_journey
+from app.services.train_data.service import TrainDataService
 
 router = APIRouter(prefix="/journeys", tags=["journeys"])
 
@@ -52,11 +53,18 @@ def index(
     limit: int = Query(default=50, ge=1, le=100),
 ) -> dict:
     journeys = list_journeys(db, user, status=journey_status, limit=limit)
+    analyses_by_journey = latest_analyses_by_journey(db, [journey.id for journey in journeys])
+    data_service = TrainDataService(db)
     items = []
     for journey in journeys:
         items.append(
             JourneySummaryOut.model_validate(
-                journey_summary(db, journey, analyses=latest_analyses(db, journey.id))
+                journey_summary(
+                    db,
+                    journey,
+                    analyses=analyses_by_journey.get(journey.id, []),
+                    data_service=data_service,
+                )
             )
         )
     return {"items": items, "total": len(items)}

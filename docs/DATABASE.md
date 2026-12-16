@@ -9,7 +9,8 @@ created by the local Compose stack:
 | `fogmode_test` | Isolated database used by Pytest |
 
 Bootstrap SQL lives in `infrastructure/local/init-db.sql`; the schema is created by
-`alembic upgrade head` (initial revision `6c78aadcadac`).
+`alembic upgrade head` (initial revision `6c78aadcadac`, followed by `8f3c2a1b7d9e` which makes
+the alternative rank index unique).
 
 ## Entity relationship
 

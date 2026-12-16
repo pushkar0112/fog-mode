@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.config import settings
 from app.core.constants import DataSource, TrainStatus
 from app.models import Station, Train, TrainStatusSnapshot, TrainStop
 from app.services.train_data.base import TrainDataProvider
@@ -48,6 +49,8 @@ class MockTrainDataProvider(TrainDataProvider):
 
     def __init__(self, db: Session) -> None:
         self.db = db
+        self._trains_full: dict[str, Train | None] = {}
+        self._trains_simple: dict[str, Train | None] = {}
 
     # ------------------------------------------------------------------ health
     def health(self) -> ProviderHealth:
@@ -105,8 +108,26 @@ class MockTrainDataProvider(TrainDataProvider):
     def _train_query(self):
         return select(Train).options(selectinload(Train.stops).selectinload(TrainStop.station))
 
+    def _load_full_train(self, train_number: str) -> Train | None:
+        key = train_number.upper()
+        if key not in self._trains_full:
+            self._trains_full[key] = self.db.scalar(
+                self._train_query().where(Train.number == key)
+            )
+        return self._trains_full[key]
+
+    def _load_simple_train(self, train_number: str) -> Train | None:
+        key = train_number.upper()
+        if key in self._trains_full:
+            return self._trains_full[key]
+        if key not in self._trains_simple:
+            self._trains_simple[key] = self.db.scalar(
+                select(Train).where(Train.number == key)
+            )
+        return self._trains_simple[key]
+
     def get_timetable(self, train_number: str, service_date: date) -> Timetable | None:
-        train = self.db.scalar(self._train_query().where(Train.number == train_number.upper()))
+        train = self._load_full_train(train_number)
         if train is None or service_date.weekday() not in (train.runs_on or []):
             return None
         return self._build_timetable(train, service_date)
@@ -212,7 +233,7 @@ class MockTrainDataProvider(TrainDataProvider):
         self, train_number: str, service_date: date, *, now: datetime | None = None
     ) -> RunningStatus | None:
         now = now or datetime.now(UTC)
-        train = self.db.scalar(select(Train).where(Train.number == train_number.upper()))
+        train = self._load_simple_train(train_number)
         if train is None:
             return None
 
@@ -237,7 +258,7 @@ class MockTrainDataProvider(TrainDataProvider):
                 confidence=0.9,
                 data_source=DataSource.SIMULATED.value,
                 is_live=False,
-                stale_after_seconds=900,
+                stale_after_seconds=settings.risk_stale_data_seconds,
                 note="Simulated baseline: no delay has been injected for this service.",
             )
 

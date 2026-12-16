@@ -282,9 +282,9 @@ def demo_status(db: DbSession, user: CurrentUser) -> dict:
 
 
 @router.post("/refresh", response_model=RefreshAllOut)
-def refresh_all(db: DbSession) -> dict:
+def refresh_all(db: DbSession, user: CurrentUser) -> dict:
     now = datetime.now(UTC)
-    results = refresh_all_active_journeys(db, now=now)
+    results = refresh_all_active_journeys(db, now=now, user_id=user.id)
     notification_count = sum(len(result.notifications) for result in results)
     return {
         "refreshed_journeys": len(results),

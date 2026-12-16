@@ -145,12 +145,13 @@ def journey_summary(
     analyses: list[ConnectionAnalysis] | None = None,
     runtimes: list[LegRuntime] | None = None,
     now: datetime | None = None,
+    data_service: TrainDataService | None = None,
 ) -> dict:
     now = now or datetime.now(UTC)
     legs = sorted(journey.legs, key=lambda leg: leg.sequence)
     if runtimes is None:
-        data_service = TrainDataService(db)
-        runtimes = [data_service.status_for_leg(leg, now=now) for leg in legs]
+        service = data_service or TrainDataService(db)
+        runtimes = [service.status_for_leg(leg, now=now) for leg in legs]
     if analyses is None:
         analyses = latest_analyses(db, journey.id)
 

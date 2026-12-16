@@ -21,7 +21,7 @@ from app.models import (
 from app.schemas.journey import JourneyCreate, JourneyLegCreate, JourneyUpdate
 from app.services.monitor import RefreshResult, refresh_journey
 from app.services.notifications.service import NotificationService
-from app.services.train_data.service import TrainDataService
+from app.services.train_data.service import TrainDataService, today_in_timezone
 
 
 def _station_by_code(db: Session, code: str) -> Station:
@@ -164,7 +164,7 @@ def create_journey(
     now: datetime | None = None,
 ) -> tuple[Journey, RefreshResult]:
     now = now or datetime.now(UTC)
-    if payload.travel_date < date.today():
+    if payload.travel_date < today_in_timezone():
         raise AppError(
             "Travel date cannot be in the past.",
             status_code=422,
@@ -216,7 +216,7 @@ def update_journey(
     if payload.notes is not None:
         journey.notes = payload.notes
     if payload.travel_date is not None:
-        if payload.travel_date < date.today():
+        if payload.travel_date < today_in_timezone():
             raise AppError(
                 "Travel date cannot be in the past.",
                 status_code=422,

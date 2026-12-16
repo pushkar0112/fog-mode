@@ -7,7 +7,7 @@ VENV := $(BACKEND)/.venv
 PY := .venv/bin/python
 ENV_FILE := .env
 
-.PHONY: help setup db-up db-down migrate seed backend frontend dev test test-backend test-frontend e2e lint reset-db demo-scenarios
+.PHONY: help setup db-up db-down docker-up docker-down migrate seed backend frontend dev test test-backend test-frontend e2e lint reset-db demo-scenarios
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -26,6 +26,12 @@ db-up: ## Start local PostgreSQL
 
 db-down: ## Stop local PostgreSQL
 	docker compose -f infrastructure/local/docker-compose.yml down
+
+docker-up: ## Build and run PostgreSQL, API and web in containers
+	docker compose -f infrastructure/local/docker-compose.yml --profile app up -d --build
+
+docker-down: ## Stop containerized API and web (leaves PostgreSQL running)
+	docker compose -f infrastructure/local/docker-compose.yml --profile app rm -sf web api
 
 migrate: ## Apply Alembic migrations
 	cd $(BACKEND) && $(PY) -m alembic upgrade head

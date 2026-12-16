@@ -20,7 +20,7 @@ from app.schemas.train import (
     TrainStatusOut,
     TrainSummaryOut,
 )
-from app.services.train_data.service import TrainDataService
+from app.services.train_data.service import TrainDataService, today_in_timezone
 
 router = APIRouter(tags=["trains"])
 
@@ -48,7 +48,7 @@ def _get_train(db, train_id: str) -> Train:
 
 
 def _next_service_date(db, train: Train, preferred: date | None = None) -> date:
-    start = preferred or date.today()
+    start = preferred or today_in_timezone()
     for offset in range(0, 8):
         candidate = start + timedelta(days=offset)
         if candidate.weekday() in (train.runs_on or []):

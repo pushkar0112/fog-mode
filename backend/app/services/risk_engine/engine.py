@@ -86,7 +86,9 @@ def _confidence_band(score: float) -> Confidence:
     return Confidence.LOW
 
 
-def _risk_score(level: RiskLevel, buffer_minutes: float | None, caution: float) -> int:
+def _risk_score(
+    level: RiskLevel, buffer_minutes: float | None, caution: float, high_risk: float = 5.0
+) -> int:
     """A 0-100 score that increases as the connection becomes less safe."""
     if level is RiskLevel.MISSED:
         return 100
@@ -95,8 +97,8 @@ def _risk_score(level: RiskLevel, buffer_minutes: float | None, caution: float) 
     if buffer_minutes is None:
         return 50
     if level is RiskLevel.HIGH_RISK:
-        # 70 at the high-risk threshold, trending to 90 when buffer is negative.
-        severity = min(1.0, max(0.0, (5.0 - buffer_minutes) / 15.0))
+        # 70 at the configured high-risk threshold, trending to 90 when buffer falls.
+        severity = min(1.0, max(0.0, (high_risk - buffer_minutes) / 15.0))
         return int(round(70 + severity * 20))
     if level is RiskLevel.CAUTION:
         ratio = min(1.0, max(0.0, buffer_minutes / caution))
@@ -195,7 +197,12 @@ def evaluate_connection(
         }
         return RiskAssessment(
             risk_level=level,
-            risk_score=_risk_score(level, buffer_minutes, thresholds.caution_buffer_minutes),
+            risk_score=_risk_score(
+                level,
+                buffer_minutes,
+                thresholds.caution_buffer_minutes,
+                thresholds.high_risk_buffer_minutes,
+            ),
             feasibility=feasibility,
             confidence=conf or confidence,
             confidence_score=round(conf_score if conf_score is not None else confidence_score, 2),

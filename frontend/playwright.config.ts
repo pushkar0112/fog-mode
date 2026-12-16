@@ -1,5 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const apiPort = process.env.PLAYWRIGHT_API_PORT ?? "8000";
+const webPort = process.env.PLAYWRIGHT_WEB_PORT ?? "3000";
+const apiUrl = `http://127.0.0.1:${apiPort}`;
+const webUrl = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${webPort}`;
+
 export default defineConfig({
   testDir: "./e2e",
   timeout: 60_000,
@@ -9,20 +14,21 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"]],
   use: {
-    baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
+    baseURL: webUrl,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
   webServer: [
     {
-      command: "npm run dev",
-      url: "http://localhost:3000",
+      command: `npm run dev -- -p ${webPort}`,
+      url: webUrl,
+      env: { BACKEND_INTERNAL_URL: apiUrl },
       reuseExistingServer: true,
       timeout: 120_000,
     },
     {
-      command: "cd ../backend && .venv/bin/python -m uvicorn app.main:app --port 8000",
-      url: "http://127.0.0.1:8000/api/v1/health",
+      command: `cd ../backend && .venv/bin/python -m uvicorn app.main:app --port ${apiPort}`,
+      url: `${apiUrl}/api/v1/health`,
       reuseExistingServer: true,
       timeout: 120_000,
     },

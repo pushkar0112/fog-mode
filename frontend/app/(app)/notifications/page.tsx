@@ -140,6 +140,7 @@ export default function NotificationsPage() {
               key={option.id}
               type="button"
               onClick={() => setFilter(option.id)}
+              aria-pressed={filter === option.id}
               className={cn(
                 "rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors",
                 filter === option.id ? "bg-ink-900 text-white" : "text-ink-500 hover:text-ink-900",

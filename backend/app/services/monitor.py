@@ -40,32 +40,59 @@ class RefreshResult:
     alternatives_messages: dict[str, str] = field(default_factory=dict)
 
 
+def _analysis_load_options():
+    return (
+        selectinload(ConnectionAnalysis.from_leg).selectinload(JourneyLeg.train),
+        selectinload(ConnectionAnalysis.from_leg).selectinload(JourneyLeg.from_station),
+        selectinload(ConnectionAnalysis.from_leg).selectinload(JourneyLeg.to_station),
+        selectinload(ConnectionAnalysis.to_leg).selectinload(JourneyLeg.train),
+        selectinload(ConnectionAnalysis.to_leg).selectinload(JourneyLeg.from_station),
+        selectinload(ConnectionAnalysis.to_leg).selectinload(JourneyLeg.to_station),
+        selectinload(ConnectionAnalysis.alternatives).selectinload(
+            AlternativeRecommendation.train
+        ),
+        selectinload(ConnectionAnalysis.alternatives).selectinload(
+            AlternativeRecommendation.from_station
+        ),
+        selectinload(ConnectionAnalysis.alternatives).selectinload(
+            AlternativeRecommendation.to_station
+        ),
+    )
+
+
 def latest_analyses(db: Session, journey_id) -> list[ConnectionAnalysis]:
     """Return the most recent analysis per connection, richly loaded."""
     analyses = db.scalars(
         select(ConnectionAnalysis)
         .where(ConnectionAnalysis.journey_id == journey_id)
-        .options(
-            selectinload(ConnectionAnalysis.from_leg).selectinload(JourneyLeg.train),
-            selectinload(ConnectionAnalysis.from_leg).selectinload(JourneyLeg.from_station),
-            selectinload(ConnectionAnalysis.from_leg).selectinload(JourneyLeg.to_station),
-            selectinload(ConnectionAnalysis.to_leg).selectinload(JourneyLeg.train),
-            selectinload(ConnectionAnalysis.to_leg).selectinload(JourneyLeg.from_station),
-            selectinload(ConnectionAnalysis.to_leg).selectinload(JourneyLeg.to_station),
-            selectinload(ConnectionAnalysis.alternatives).selectinload(
-                AlternativeRecommendation.train
-            ),
-            selectinload(ConnectionAnalysis.alternatives).selectinload(
-                AlternativeRecommendation.from_station
-            ),
-            selectinload(ConnectionAnalysis.alternatives).selectinload(
-                AlternativeRecommendation.to_station
-            ),
-        )
+        .options(*_analysis_load_options())
         .order_by(ConnectionAnalysis.created_at.desc())
     ).all()
     grouped = group_latest_analyses(list(analyses))
     return sorted(grouped.values(), key=lambda item: item.from_leg.sequence)
+
+
+def latest_analyses_by_journey(
+    db: Session, journey_ids: list[Any]
+) -> dict[Any, list[ConnectionAnalysis]]:
+    """Batch-load the latest analyses for many journeys with one query set."""
+    if not journey_ids:
+        return {}
+    analyses = db.scalars(
+        select(ConnectionAnalysis)
+        .where(ConnectionAnalysis.journey_id.in_(journey_ids))
+        .options(*_analysis_load_options())
+        .order_by(ConnectionAnalysis.created_at.desc())
+    ).all()
+    by_journey: dict[Any, list[ConnectionAnalysis]] = {}
+    for analysis in analyses:
+        by_journey.setdefault(analysis.journey_id, []).append(analysis)
+    return {
+        journey_id: sorted(
+            group_latest_analyses(items).values(), key=lambda item: item.from_leg.sequence
+        )
+        for journey_id, items in by_journey.items()
+    }
 
 
 def _jsonable_context(context) -> dict[str, Any]:  # type: ignore[no-untyped-def]
@@ -229,9 +256,11 @@ def refresh_journey(
     )
 
 
-def refresh_all_active_journeys(db: Session, *, now: datetime | None = None) -> list[RefreshResult]:
-    """Batch entry point used by the monitoring worker."""
-    journeys = db.scalars(
+def refresh_all_active_journeys(
+    db: Session, *, now: datetime | None = None, user_id: Any | None = None
+) -> list[RefreshResult]:
+    """Batch entry point used by the monitoring worker and demo refresh."""
+    query = (
         select(Journey)
         .where(Journey.status == "active")
         .options(
@@ -240,7 +269,10 @@ def refresh_all_active_journeys(db: Session, *, now: datetime | None = None) -> 
             selectinload(Journey.legs).selectinload(JourneyLeg.from_station),
             selectinload(Journey.legs).selectinload(JourneyLeg.to_station),
         )
-    ).all()
+    )
+    if user_id is not None:
+        query = query.where(Journey.user_id == user_id)
+    journeys = db.scalars(query).all()
     results: list[RefreshResult] = []
     for journey in journeys:
         try:

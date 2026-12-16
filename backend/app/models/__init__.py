@@ -340,7 +340,7 @@ class AlternativeRecommendation(Base):
 
     __table_args__ = (
         CheckConstraint("rank >= 1", name="rank_positive"),
-        Index("ix_alternatives_analysis_rank", "analysis_id", "rank"),
+        Index("ix_alternatives_analysis_rank", "analysis_id", "rank", unique=True),
     )
 
 

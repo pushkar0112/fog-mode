@@ -389,3 +389,9 @@ def station_timezone(station: Station) -> ZoneInfo:
         return ZoneInfo(station.timezone)
     except Exception:
         return ZoneInfo(settings.demo_station_timezone)
+
+
+def today_in_timezone(timezone_name: str | None = None, *, now: datetime | None = None) -> date:
+    """Return the current calendar date in the station/demo timezone."""
+    now = now or datetime.now(UTC)
+    return now.astimezone(ZoneInfo(timezone_name or settings.demo_station_timezone)).date()

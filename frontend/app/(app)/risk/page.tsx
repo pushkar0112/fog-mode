@@ -319,6 +319,7 @@ function JourneyRiskRow({
     <button
       type="button"
       onClick={onSelect}
+      aria-pressed={selected}
       className={cn(
         "w-full rounded-xl border p-3 text-left transition-all",
         selected

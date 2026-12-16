@@ -394,6 +394,134 @@ def test_settings_get_and_update(api):
     assert restore.status_code == 200
 
 
+def test_settings_rejects_explicit_null_with_422(api):
+    response = api.put("/api/v1/settings", json={"full_name": None})
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "validation_error"
+
+    for field in ("email_notifications", "safety_buffer_minutes"):
+        response = api.put("/api/v1/settings", json={field: None})
+        assert response.status_code == 422, (field, response.text)
+        assert response.json()["error"]["code"] == "validation_error"
+
+
+def test_dashboard_next_departure_is_in_the_future(api):
+    response = api.get("/api/v1/dashboard/summary")
+    assert response.status_code == 200
+    body = response.json()
+    next_departure = body["next_departure"]
+    if next_departure is not None:
+        departure = datetime.fromisoformat(next_departure["departure"])
+        assert departure > datetime.now(UTC)
+
+
+def test_simulation_rejects_future_timestamp_and_bad_stop_delays(api):
+    journey = _create_journey(api, days_ahead=24, name="Pytest simulation validation")
+    journey_id = journey["id"]
+    try:
+        future = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+        response = api.post(
+            f"/api/v1/simulation/journeys/{journey_id}/delay",
+            json={"delay_minutes": 10, "captured_at": future},
+        )
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "validation_error"
+
+        response = api.post(
+            f"/api/v1/simulation/journeys/{journey_id}/delay",
+            json={"delay_minutes": 10, "stop_delays": {"MAS": -5}},
+        )
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "validation_error"
+    finally:
+        api.delete(f"/api/v1/journeys/{journey_id}")
+
+
+def test_notification_lifecycle_allows_reentered_states(api, db):
+    from sqlalchemy import func, select
+
+    from app.models import Notification
+
+    journey = _create_journey(api, days_ahead=25, name="Pytest notification lifecycle")
+    journey_id = journey["id"]
+    journey_uuid = uuid.UUID(journey_id)
+
+    def count(notification_type: str) -> int:
+        return (
+            db.scalar(
+                select(func.count(Notification.id)).where(
+                    Notification.journey_id == journey_uuid,
+                    Notification.type == notification_type,
+                )
+            )
+            or 0
+        )
+
+    try:
+        first = api.post(
+            f"/api/v1/simulation/journeys/{journey_id}/delay",
+            json={"delay_minutes": 45},
+        )
+        assert first.status_code == 200, first.text
+        assert count("risk_change") == 1
+
+        duplicate = api.post(
+            f"/api/v1/simulation/journeys/{journey_id}/delay",
+            json={"delay_minutes": 45},
+        )
+        assert duplicate.status_code == 200
+        assert count("risk_change") == 1
+
+        reset = api.post(f"/api/v1/simulation/journeys/{journey_id}/reset")
+        assert reset.status_code == 200
+        assert reset.json()["journey"]["worst_risk"] == "safe"
+
+        reentered = api.post(
+            f"/api/v1/simulation/journeys/{journey_id}/delay",
+            json={"delay_minutes": 45},
+        )
+        assert reentered.status_code == 200
+        assert reentered.json()["journey"]["worst_risk"] == "caution"
+        assert count("risk_change") == 2
+
+        stale_time = datetime.now(UTC) - timedelta(hours=2)
+        stale = api.post(
+            f"/api/v1/simulation/journeys/{journey_id}/delay",
+            json={"delay_minutes": 45, "captured_at": stale_time.isoformat()},
+        )
+        assert stale.status_code == 200
+        assert count("stale_data") == 1
+
+        # Re-applying the same stale observation must not duplicate the alert.
+        stale_repeat = api.post(
+            f"/api/v1/simulation/journeys/{journey_id}/delay",
+            json={"delay_minutes": 45, "captured_at": stale_time.isoformat()},
+        )
+        assert stale_repeat.status_code == 200
+        assert count("stale_data") == 1
+
+        fresh = api.post(
+            f"/api/v1/simulation/journeys/{journey_id}/delay",
+            json={"delay_minutes": 45},
+        )
+        assert fresh.status_code == 200
+        assert fresh.json()["journey"]["worst_risk"] == "caution"
+
+        stale_again = api.post(
+            f"/api/v1/simulation/journeys/{journey_id}/delay",
+            json={
+                "delay_minutes": 45,
+                "captured_at": (datetime.now(UTC) - timedelta(hours=3)).isoformat(),
+            },
+        )
+        assert stale_again.status_code == 200
+        assert count("stale_data") == 2
+    finally:
+        db.rollback()
+        api.delete(f"/api/v1/journeys/{journey_id}")
+        db.expire_all()
+
+
 def test_simulation_disabled_in_production(api, monkeypatch):
     from app.api.v1 import simulation
 
@@ -401,3 +529,132 @@ def test_simulation_disabled_in_production(api, monkeypatch):
     response = api.post("/api/v1/simulation/refresh")
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "simulation_disabled"
+
+
+def test_demo_user_cannot_access_another_users_data(api, db):
+    from sqlalchemy import delete, func, select
+
+    from app.models import ConnectionAnalysis, Journey, Notification, User
+    from app.schemas.journey import JourneyCreate, JourneyLegCreate
+    from app.services.journeys import create_journey
+    from app.services.train_data.service import today_in_timezone
+
+    email = f"isolation-{uuid.uuid4().hex[:8]}@example.com"
+    other = User(
+        email=email,
+        full_name="Other User",
+        is_demo=False,
+        safety_buffer_minutes=8,
+    )
+    db.add(other)
+    db.commit()
+    db.refresh(other)
+    try:
+        other_journey, _ = create_journey(
+            db,
+            other,
+            JourneyCreate(
+                name="Other user private journey",
+                travel_date=today_in_timezone() + timedelta(days=12),
+                legs=[
+                    JourneyLegCreate(
+                        train_number="FM1001",
+                        from_station_code="SBC",
+                        to_station_code="MAS",
+                    ),
+                    JourneyLegCreate(
+                        train_number="FM2001",
+                        from_station_code="MAS",
+                        to_station_code="BZA",
+                    ),
+                ],
+            ),
+        )
+        other_journey_id = other_journey.id
+        analysis_count = db.scalar(
+            select(func.count(ConnectionAnalysis.id)).where(
+                ConnectionAnalysis.journey_id == other_journey_id
+            )
+        )
+        other_notification_id = db.scalar(
+            select(Notification.id).where(Notification.user_id == other.id).limit(1)
+        )
+        assert analysis_count == 1
+        assert other_notification_id is not None
+
+        assert api.get(f"/api/v1/journeys/{other_journey_id}").status_code == 404
+        assert (
+            api.put(f"/api/v1/journeys/{other_journey_id}", json={"name": "Hijacked"}).status_code
+            == 404
+        )
+        assert api.delete(f"/api/v1/journeys/{other_journey_id}").status_code == 404
+        assert api.post(f"/api/v1/journeys/{other_journey_id}/refresh").status_code == 404
+        assert api.get(f"/api/v1/journeys/{other_journey_id}/risk").status_code == 404
+        assert api.get(f"/api/v1/journeys/{other_journey_id}/alternatives").status_code == 404
+        assert (
+            api.post(
+                f"/api/v1/simulation/journeys/{other_journey_id}/scenario",
+                json={"scenario": "B"},
+            ).status_code
+            == 404
+        )
+        assert (
+            api.post(
+                f"/api/v1/simulation/journeys/{other_journey_id}/delay",
+                json={"delay_minutes": 45},
+            ).status_code
+            == 404
+        )
+        assert api.post(f"/api/v1/simulation/journeys/{other_journey_id}/reset").status_code == 404
+
+        listing = api.get("/api/v1/journeys", params={"limit": 100})
+        assert all(item["id"] != str(other_journey_id) for item in listing.json()["items"])
+
+        notifications = api.get("/api/v1/notifications", params={"limit": 200}).json()
+        assert all(item["id"] != str(other_notification_id) for item in notifications["items"])
+        assert (
+            api.patch(f"/api/v1/notifications/{other_notification_id}/read").status_code == 404
+        )
+
+        refreshed = api.post("/api/v1/simulation/refresh")
+        assert refreshed.status_code == 200
+        db.expire_all()
+        assert (
+            db.scalar(
+                select(func.count(ConnectionAnalysis.id)).where(
+                    ConnectionAnalysis.journey_id == other_journey_id
+                )
+            )
+            == analysis_count
+        )
+
+        settings = api.put("/api/v1/settings", json={"full_name": "Demo Passenger"})
+        assert settings.status_code == 200
+        db.expire_all()
+        assert db.get(User, other.id).full_name == "Other User"
+    finally:
+        db.rollback()
+        db.execute(delete(Journey).where(Journey.user_id == other.id))
+        db.execute(delete(Notification).where(Notification.user_id == other.id))
+        db.execute(delete(User).where(User.id == other.id))
+        db.commit()
+
+
+def test_cors_allows_only_configured_origins(api):
+    allowed = api.options(
+        "/api/v1/health",
+        headers={
+            "Origin": "http://localhost:3000",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert allowed.headers.get("access-control-allow-origin") == "http://localhost:3000"
+
+    blocked = api.options(
+        "/api/v1/health",
+        headers={
+            "Origin": "https://attacker.example",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert "access-control-allow-origin" not in blocked.headers

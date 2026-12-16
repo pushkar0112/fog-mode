@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.journey import JourneySummaryOut
 from app.schemas.notification import NotificationOut
@@ -67,3 +67,21 @@ class UserSettingsUpdate(BaseModel):
     @classmethod
     def empty_to_none(cls, value):
         return value or None
+
+    @model_validator(mode="after")
+    def reject_null_for_required_fields(self) -> UserSettingsUpdate:
+        non_nullable = {
+            "full_name",
+            "email_notifications",
+            "sms_notifications",
+            "push_notifications",
+            "delay_alerts",
+            "risk_alerts",
+            "alternative_alerts",
+            "stale_data_alerts",
+            "safety_buffer_minutes",
+        }
+        for field in non_nullable:
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self

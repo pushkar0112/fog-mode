@@ -89,14 +89,22 @@ export function relativeTime(value: Date | string | null | undefined, now = new 
 }
 
 export function localISODate(date = new Date()): string {
-  const offset = date.getTimezoneOffset();
-  return new Date(date.getTime() - offset * 60 * 1000).toISOString().slice(0, 10);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone: IST,
+  }).formatToParts(date);
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("year")}-${value("month")}-${value("day")}`;
 }
 
 export function addDaysISO(days: number, from = new Date()): string {
-  const next = new Date(from);
-  next.setDate(next.getDate() + days);
-  return localISODate(next);
+  const [year, month, day] = localISODate(from).split("-").map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + days));
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${next.getUTCFullYear()}-${pad(next.getUTCMonth() + 1)}-${pad(next.getUTCDate())}`;
 }
 
 export function initials(name: string): string {

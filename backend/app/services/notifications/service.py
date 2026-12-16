@@ -268,7 +268,7 @@ class NotificationService:
                 ),
                 dedupe_key=(
                     f"risk:{journey.id}:{analysis.from_leg_id}:{analysis.to_leg_id}:"
-                    f"{analysis.risk_level}"
+                    f"{analysis.risk_level}:{analysis.id}"
                 ),
                 payload={
                     "previous_risk": previous_level,
@@ -328,10 +328,7 @@ class NotificationService:
                         "The latest simulated status is too old to confirm your connection. "
                         "Fog Mode has marked the risk as unverified."
                     ),
-                    dedupe_key=(
-                        f"stale:{journey.id}:{analysis.from_leg_id}:{analysis.to_leg_id}:"
-                        f"{journey.travel_date.isoformat()}"
-                    ),
+                    dedupe_key=stale_dedupe_key(journey, analysis),
                     payload={"simulated": True},
                 )
                 if stale_notification:
@@ -362,15 +359,22 @@ class NotificationService:
                     f"Status data for {analysis.from_leg.train.number} is stale. "
                     "The connection is marked unverified until fresh data arrives."
                 ),
-                dedupe_key=(
-                    f"stale:{journey.id}:{analysis.from_leg_id}:{analysis.to_leg_id}:"
-                    f"{journey.travel_date.isoformat()}"
-                ),
+                dedupe_key=stale_dedupe_key(journey, analysis),
                 payload={"simulated": True},
             )
             if notification:
                 created.append(notification)
         return created
+
+
+def stale_dedupe_key(journey: Journey, analysis: ConnectionAnalysis) -> str:
+    """Deduplicate one stale-data alert per journey, connection and observation."""
+    inputs = analysis.inputs or {}
+    observation = inputs.get("data_captured_at") or journey.travel_date.isoformat()
+    return (
+        f"stale:{journey.id}:{analysis.from_leg_id}:{analysis.to_leg_id}:"
+        f"{observation}"
+    )
 
 
 def group_latest_analyses(

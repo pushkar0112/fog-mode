@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
@@ -53,6 +53,50 @@ export default function JourneyDetailPage() {
   );
   const [busy, setBusy] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const enabledItems = () =>
+      Array.from(
+        menuRef.current?.querySelectorAll<HTMLButtonElement>(
+          '[role="menuitem"]:not(:disabled)',
+        ) ?? [],
+      );
+    enabledItems()[0]?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const items = enabledItems();
+        if (!items.length) return;
+        event.preventDefault();
+        const current = items.indexOf(document.activeElement as HTMLButtonElement);
+        const next =
+          event.key === "ArrowDown"
+            ? (current + 1) % items.length
+            : (current - 1 + items.length) % items.length;
+        items[next]?.focus();
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [menuOpen]);
 
   async function revalidateAll() {
     await mutate();
@@ -238,25 +282,36 @@ export default function JourneyDetailPage() {
             <Link href={`/journeys/${journey.id}/risk`} className={buttonClass("primary", "sm")}>
               <ShieldCheck className="h-3.5 w-3.5" /> Full risk view
             </Link>
-            <div className="relative">
+            <div className="relative" ref={menuContainerRef}>
               <button
+                ref={menuButtonRef}
                 type="button"
                 onClick={() => setMenuOpen((open) => !open)}
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-ink-900/10 bg-white text-ink-500 hover:text-ink-900"
                 aria-label="Journey actions"
+                aria-haspopup="menu"
+                aria-controls="journey-actions-menu"
                 aria-expanded={menuOpen}
               >
                 <MoreHorizontal className="h-4 w-4" />
               </button>
               {menuOpen ? (
-                <div className="absolute right-0 top-11 z-20 w-48 rounded-2xl border border-ink-900/10 bg-white p-1.5 shadow-xl">
+                <div
+                  ref={menuRef}
+                  id="journey-actions-menu"
+                  role="menu"
+                  aria-label="Journey actions"
+                  className="absolute right-0 top-11 z-20 w-48 rounded-2xl border border-ink-900/10 bg-white p-1.5 shadow-xl"
+                >
                   {["active", "completed", "cancelled"].map((status) => (
                     <button
                       key={status}
                       type="button"
+                      role="menuitem"
                       disabled={status === journey.status || busy === "status"}
                       onClick={() => {
                         setMenuOpen(false);
+                        menuButtonRef.current?.focus();
                         updateStatus(status);
                       }}
                       className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs capitalize text-ink-600 hover:bg-mist-100 disabled:opacity-40"
@@ -272,8 +327,10 @@ export default function JourneyDetailPage() {
                   <div className="my-1 border-t border-ink-900/[0.06]" />
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       setMenuOpen(false);
+                      menuButtonRef.current?.focus();
                       remove();
                     }}
                     className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs text-[#b02446] hover:bg-[#fdeaef]"
@@ -292,14 +349,14 @@ export default function JourneyDetailPage() {
         source={firstLeg?.data_source ?? "simulated"}
       />
 
-      <div className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
-        <div className="space-y-5">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.55fr_1fr]">
+        <div className="min-w-0 space-y-5">
           <div className="overflow-hidden rounded-[1.5rem] border border-ink-900/[0.08] bg-white">
             <div className={cn("h-1 w-full", style.bar)} />
             <div className="p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="flex items-end gap-3">
-                  <div>
+                <div className="flex min-w-0 flex-wrap items-end gap-3">
+                  <div className="min-w-0">
                     <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-ink-400">
                       Departure
                     </p>
@@ -311,7 +368,7 @@ export default function JourneyDetailPage() {
                     </p>
                   </div>
                   <span className="mb-2 text-ink-200">→</span>
-                  <div>
+                  <div className="min-w-0">
                     <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-ink-400">
                       Arrival
                     </p>
@@ -323,7 +380,7 @@ export default function JourneyDetailPage() {
                     </p>
                   </div>
                 </div>
-                <div className="text-right">
+                <div className="min-w-0 text-left sm:text-right">
                   <RiskBadge level={journey.worst_risk} score={journey.worst_risk_score} size="lg" />
                   <p className="mt-2 max-w-[220px] text-[11px] leading-relaxed text-ink-400">
                     {style.description}
@@ -478,7 +535,7 @@ export default function JourneyDetailPage() {
           ) : null}
         </div>
 
-        <aside className="space-y-4">
+        <aside className="min-w-0 space-y-4">
           <Card className="p-5">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-ink-900">
               <ShieldCheck className="h-4 w-4 text-signal-600" /> Recommendation

@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.schemas.connection import ConnectionAnalysisOut
 from app.schemas.station import StationBrief
 from app.schemas.train import TrainSummaryOut
 
@@ -105,7 +106,7 @@ class JourneySummaryOut(BaseModel):
 
 class JourneyDetailOut(JourneySummaryOut):
     notes: str | None = None
-    connections: list = Field(default_factory=list)
+    connections: list[ConnectionAnalysisOut] = Field(default_factory=list)
     provider_note: str = (
         "All train information is simulated demonstration data, not live railway data."
     )

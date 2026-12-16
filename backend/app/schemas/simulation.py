@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.journey import JourneyDetailOut
 from app.schemas.notification import NotificationOut
@@ -19,12 +19,32 @@ class DelaySimulationRequest(BaseModel):
     note: str | None = Field(default=None, max_length=500)
     stop_delays: dict[str, int] | None = None
 
+    @field_validator("stop_delays")
+    @classmethod
+    def validate_stop_delays(cls, value: dict[str, int] | None) -> dict[str, int] | None:
+        if value is None:
+            return None
+        if len(value) > 50:
+            raise ValueError("stop_delays cannot contain more than 50 stations")
+        cleaned: dict[str, int] = {}
+        for code, delay in value.items():
+            key = code.strip().upper()
+            if not key or len(key) > 10:
+                raise ValueError(f"Invalid station code in stop_delays: {code!r}")
+            if delay < 0 or delay > 2880:
+                raise ValueError("stop_delays values must be between 0 and 2880 minutes")
+            cleaned[key] = delay
+        return cleaned
+
     @model_validator(mode="after")
     def derive_status(self) -> DelaySimulationRequest:
         if self.status is None:
             self.status = "delayed" if self.delay_minutes > 0 else "on_time"
-        if self.captured_at is not None and self.captured_at.tzinfo is None:
-            raise ValueError("captured_at must include a timezone offset")
+        if self.captured_at is not None:
+            if self.captured_at.tzinfo is None:
+                raise ValueError("captured_at must include a timezone offset")
+            if self.captured_at > datetime.now(UTC):
+                raise ValueError("captured_at cannot be in the future")
         return self
 
 
