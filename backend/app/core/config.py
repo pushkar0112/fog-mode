@@ -1,0 +1,84 @@
+"""Application configuration loaded from environment variables."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Environment-driven settings.
+
+    Values are intentionally explicit so the risk engine never relies on
+    implicit assumptions. All thresholds are configurable.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    app_name: str = "Fog Mode API"
+    app_version: str = "0.1.0"
+    app_env: str = "development"
+    log_level: str = "INFO"
+    api_v1_prefix: str = "/api/v1"
+
+    database_url: str = "postgresql+psycopg://fogmode:fogmode@localhost:5432/fogmode"
+    test_database_url: str = "postgresql+psycopg://fogmode:fogmode@localhost:5432/fogmode_test"
+
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    rate_limit_per_minute: int = 240
+
+    train_data_provider: str = "mock"
+    train_data_api_key: str | None = None
+    train_data_api_base_url: str | None = None
+
+    # Risk engine thresholds (minutes / seconds). See docs/RISK_ENGINE.md.
+    risk_caution_buffer_minutes: float = 20.0
+    risk_high_risk_buffer_minutes: float = 5.0
+    risk_safety_buffer_minutes: float = 8.0
+    risk_boarding_cutoff_minutes: int = 10
+    risk_fresh_data_seconds: int = 300
+    risk_stale_data_seconds: int = 900
+    risk_min_safe_confidence: float = 0.55
+
+    # Demo identity. There is no production authentication in this build.
+    demo_user_email: str = "demo@fogmode.local"
+    demo_user_name: str = "Demo Passenger"
+
+    demo_station_timezone: str = "Asia/Kolkata"
+    default_transfer_minutes: int = 12
+    default_minimum_transfer_minutes: int = 5
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def is_development(self) -> bool:
+        return self.app_env.lower() in {"development", "test", "local"}
+
+    @property
+    def risk_thresholds(self) -> dict[str, float | int]:
+        """Public, explainable view of the active risk thresholds."""
+        return {
+            "caution_buffer_minutes": self.risk_caution_buffer_minutes,
+            "high_risk_buffer_minutes": self.risk_high_risk_buffer_minutes,
+            "safety_buffer_minutes": self.risk_safety_buffer_minutes,
+            "boarding_cutoff_minutes": self.risk_boarding_cutoff_minutes,
+            "fresh_data_seconds": self.risk_fresh_data_seconds,
+            "stale_data_seconds": self.risk_stale_data_seconds,
+            "min_safe_confidence": self.risk_min_safe_confidence,
+        }
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

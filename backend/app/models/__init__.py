@@ -1,0 +1,384 @@
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+from typing import Any
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.constants import DataSource, JourneyStatus
+from app.db.session import Base, TimestampMixin, utcnow
+
+
+def new_uuid() -> uuid.UUID:
+    return uuid.uuid4()
+
+
+class User(TimestampMixin, Base):
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    full_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    # Notification channels / preferences (no real email or SMS is sent locally).
+    email_notifications: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    sms_notifications: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    push_notifications: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    delay_alerts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    risk_alerts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    alternative_alerts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    stale_data_alerts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    safety_buffer_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=8)
+    quiet_hours_start: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    quiet_hours_end: Mapped[str | None] = mapped_column(String(5), nullable=True)
+
+    journeys: Mapped[list[Journey]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    notifications: Mapped[list[Notification]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+
+
+class Station(Base):
+    __tablename__ = "stations"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    code: Mapped[str] = mapped_column(String(10), unique=True, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    city: Mapped[str] = mapped_column(String(100), nullable=False)
+    state: Mapped[str] = mapped_column(String(100), nullable=False)
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="Asia/Kolkata")
+    latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    platform_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    minimum_transfer_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
+    default_transfer_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=12)
+    platform_transfer_matrix: Mapped[dict[str, int] | None] = mapped_column(JSON, nullable=True)
+    is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    __table_args__ = (
+        CheckConstraint("minimum_transfer_minutes >= 0", name="minimum_transfer_non_negative"),
+        CheckConstraint("default_transfer_minutes >= 0", name="default_transfer_non_negative"),
+    )
+
+
+class Train(Base):
+    __tablename__ = "trains"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    number: Mapped[str] = mapped_column(String(12), unique=True, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    operator: Mapped[str] = mapped_column(String(120), nullable=False, default="Fog Mode Demo Rail")
+    source_station_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("stations.id", ondelete="RESTRICT"), nullable=False
+    )
+    destination_station_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("stations.id", ondelete="RESTRICT"), nullable=False
+    )
+    runs_on: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=lambda: list(range(7)))
+    data_source: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=DataSource.SIMULATED.value
+    )
+    is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+    source_station: Mapped[Station] = relationship(foreign_keys=[source_station_id])
+    destination_station: Mapped[Station] = relationship(foreign_keys=[destination_station_id])
+    stops: Mapped[list[TrainStop]] = relationship(
+        back_populates="train",
+        cascade="all, delete-orphan",
+        order_by="TrainStop.sequence",
+    )
+    snapshots: Mapped[list[TrainStatusSnapshot]] = relationship(
+        back_populates="train", cascade="all, delete-orphan"
+    )
+
+
+class TrainStop(Base):
+    __tablename__ = "train_stops"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    train_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("trains.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    station_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("stations.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    arrival_offset_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    departure_offset_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    day_offset: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    platform: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    distance_km: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    train: Mapped[Train] = relationship(back_populates="stops")
+    station: Mapped[Station] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("train_id", "sequence", name="uq_train_stops_train_sequence"),
+        CheckConstraint("sequence >= 0", name="sequence_non_negative"),
+        CheckConstraint("day_offset >= 0", name="day_offset_non_negative"),
+        Index("ix_train_stops_train_station", "train_id", "station_id"),
+    )
+
+
+class Journey(TimestampMixin, Base):
+    __tablename__ = "journeys"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    travel_date: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=JourneyStatus.ACTIVE.value
+    )
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    user: Mapped[User] = relationship(back_populates="journeys")
+    legs: Mapped[list[JourneyLeg]] = relationship(
+        back_populates="journey",
+        cascade="all, delete-orphan",
+        order_by="JourneyLeg.sequence",
+    )
+    analyses: Mapped[list[ConnectionAnalysis]] = relationship(
+        back_populates="journey", cascade="all, delete-orphan"
+    )
+    notifications: Mapped[list[Notification]] = relationship(back_populates="journey")
+
+    __table_args__ = (
+        CheckConstraint("status IN ('active','completed','cancelled')", name="valid_status"),
+        Index("ix_journeys_user_status", "user_id", "status"),
+        Index("ix_journeys_travel_date", "travel_date"),
+    )
+
+
+class JourneyLeg(Base):
+    __tablename__ = "journey_legs"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    journey_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("journeys.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    train_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("trains.id", ondelete="RESTRICT"), nullable=False
+    )
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    from_station_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("stations.id", ondelete="RESTRICT"), nullable=False
+    )
+    to_station_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("stations.id", ondelete="RESTRICT"), nullable=False
+    )
+    scheduled_departure: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    scheduled_arrival: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    service_date: Mapped[date] = mapped_column(Date, nullable=False)
+
+    journey: Mapped[Journey] = relationship(back_populates="legs")
+    train: Mapped[Train] = relationship()
+    from_station: Mapped[Station] = relationship(foreign_keys=[from_station_id])
+    to_station: Mapped[Station] = relationship(foreign_keys=[to_station_id])
+
+    __table_args__ = (
+        UniqueConstraint("journey_id", "sequence", name="uq_journey_legs_journey_sequence"),
+        CheckConstraint("scheduled_arrival >= scheduled_departure", name="arrival_after_departure"),
+    )
+
+
+class TrainStatusSnapshot(Base):
+    __tablename__ = "train_status_snapshots"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    train_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("trains.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    service_date: Mapped[date] = mapped_column(Date, nullable=False)
+    captured_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    delay_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="on_time")
+    current_station_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("stations.id", ondelete="SET NULL"), nullable=True
+    )
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.9)
+    data_source: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=DataSource.SIMULATED.value
+    )
+    is_live: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    stale_after_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=900)
+    stop_delays: Mapped[dict[str, int] | None] = mapped_column(JSON, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    train: Mapped[Train] = relationship(back_populates="snapshots")
+    current_station: Mapped[Station | None] = relationship()
+
+    __table_args__ = (
+        CheckConstraint("confidence >= 0 AND confidence <= 1", name="confidence_range"),
+        CheckConstraint("delay_minutes >= 0", name="delay_non_negative"),
+        CheckConstraint(
+            "status IN ('on_time','delayed','cancelled','unknown')", name="valid_status"
+        ),
+        Index("ix_snapshots_train_date_captured", "train_id", "service_date", "captured_at"),
+    )
+
+
+class ConnectionAnalysis(Base):
+    __tablename__ = "connection_analyses"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    journey_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("journeys.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    from_leg_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("journey_legs.id", ondelete="CASCADE"), nullable=False
+    )
+    to_leg_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("journey_legs.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+
+    risk_level: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    risk_score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    feasibility: Mapped[str] = mapped_column(String(20), nullable=False, default="unknown")
+    confidence: Mapped[str] = mapped_column(String(20), nullable=False, default="low")
+
+    connection_buffer_minutes: Mapped[float | None] = mapped_column(Float, nullable=True)
+    available_transfer_minutes: Mapped[float | None] = mapped_column(Float, nullable=True)
+    required_transfer_minutes: Mapped[float | None] = mapped_column(Float, nullable=True)
+    usable_transfer_minutes: Mapped[float | None] = mapped_column(Float, nullable=True)
+    boarding_cutoff_minutes: Mapped[float] = mapped_column(Float, nullable=False, default=10)
+    transfer_minutes: Mapped[float | None] = mapped_column(Float, nullable=True)
+    safety_buffer_minutes: Mapped[float] = mapped_column(Float, nullable=False, default=8)
+    uncertainty_minutes: Mapped[float] = mapped_column(Float, nullable=False, default=0)
+
+    data_freshness_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    is_data_stale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    reasons: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    recommended_action: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    breakdown: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    inputs: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+
+    journey: Mapped[Journey] = relationship(back_populates="analyses")
+    from_leg: Mapped[JourneyLeg] = relationship(foreign_keys=[from_leg_id])
+    to_leg: Mapped[JourneyLeg] = relationship(foreign_keys=[to_leg_id])
+    alternatives: Mapped[list[AlternativeRecommendation]] = relationship(
+        back_populates="analysis",
+        cascade="all, delete-orphan",
+        order_by="AlternativeRecommendation.rank",
+    )
+
+    __table_args__ = (
+        CheckConstraint("risk_score >= 0 AND risk_score <= 100", name="risk_score_range"),
+        Index("ix_analyses_journey_created", "journey_id", "created_at"),
+    )
+
+
+class AlternativeRecommendation(Base):
+    __tablename__ = "alternative_recommendations"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    analysis_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("connection_analyses.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    train_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("trains.id", ondelete="RESTRICT"), nullable=False
+    )
+    from_station_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("stations.id", ondelete="RESTRICT"), nullable=False
+    )
+    to_station_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("stations.id", ondelete="RESTRICT"), nullable=False
+    )
+    service_date: Mapped[date] = mapped_column(Date, nullable=False)
+    scheduled_departure: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    scheduled_arrival: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    estimated_departure: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    estimated_arrival: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    transfer_buffer_minutes: Mapped[float | None] = mapped_column(Float, nullable=True)
+    data_freshness_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    feasibility: Mapped[str] = mapped_column(String(20), nullable=False, default="unknown")
+    rank: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    reason: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    data_source: Mapped[str] = mapped_column(String(20), nullable=False, default="simulated")
+    is_live: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    analysis: Mapped[ConnectionAnalysis] = relationship(back_populates="alternatives")
+    train: Mapped[Train] = relationship()
+    from_station: Mapped[Station] = relationship(foreign_keys=[from_station_id])
+    to_station: Mapped[Station] = relationship(foreign_keys=[to_station_id])
+
+    __table_args__ = (
+        CheckConstraint("rank >= 1", name="rank_positive"),
+        Index("ix_alternatives_analysis_rank", "analysis_id", "rank"),
+    )
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    journey_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("journeys.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    analysis_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("connection_analyses.id", ondelete="SET NULL"), nullable=True
+    )
+    type: Mapped[str] = mapped_column(String(30), nullable=False)
+    severity: Mapped[str] = mapped_column(String(20), nullable=False, default="info")
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    dedupe_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+
+    user: Mapped[User] = relationship(back_populates="notifications")
+    journey: Mapped[Journey | None] = relationship(back_populates="notifications")
+    analysis: Mapped[ConnectionAnalysis | None] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "dedupe_key", name="uq_notifications_user_dedupe"),
+        CheckConstraint("severity IN ('info','warning','critical')", name="valid_severity"),
+        CheckConstraint(
+            "type IN ('delay','risk_change','alternative','stale_data','journey')",
+            name="valid_type",
+        ),
+        Index("ix_notifications_user_read", "user_id", "read_at"),
+        Index("ix_notifications_user_created", "user_id", "created_at"),
+    )

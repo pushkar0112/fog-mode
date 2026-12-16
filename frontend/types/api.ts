@@ -1,0 +1,424 @@
+export type RiskLevel = "safe" | "caution" | "high_risk" | "missed" | "unknown";
+export type Feasibility = "feasible" | "marginal" | "infeasible" | "unknown";
+export type Confidence = "high" | "medium" | "low";
+export type JourneyStatus = "active" | "completed" | "cancelled";
+
+export interface StationBrief {
+  code: string;
+  name: string;
+  city: string;
+}
+
+export interface Station extends StationBrief {
+  id: string;
+  state: string;
+  timezone: string;
+  latitude: number | null;
+  longitude: number | null;
+  platform_count: number | null;
+  minimum_transfer_minutes: number | null;
+  default_transfer_minutes: number | null;
+  is_demo: boolean;
+}
+
+export interface TrainSummary {
+  id: string;
+  number: string;
+  name: string;
+  operator: string;
+  source_station: StationBrief;
+  destination_station: StationBrief;
+  runs_on: number[];
+  data_source: string;
+  is_live: boolean;
+  is_demo: boolean;
+}
+
+export interface JourneyLeg {
+  id: string;
+  sequence: number;
+  train: TrainSummary;
+  from_station: StationBrief;
+  to_station: StationBrief;
+  service_date: string;
+  scheduled_departure: string;
+  scheduled_arrival: string;
+  estimated_departure: string | null;
+  estimated_arrival: string | null;
+  delay_minutes: number | null;
+  status: string;
+  platform_from: string | null;
+  platform_to: string | null;
+  data_source: string;
+  is_live: boolean;
+  data_captured_at: string | null;
+  confidence: number | null;
+  freshness_seconds: number | null;
+  is_stale: boolean;
+  note: string | null;
+}
+
+export interface Alternative {
+  id: string;
+  train: TrainSummary;
+  from_station: StationBrief;
+  to_station: StationBrief;
+  service_date: string;
+  scheduled_departure: string;
+  scheduled_arrival: string;
+  estimated_departure: string | null;
+  estimated_arrival: string | null;
+  transfer_buffer_minutes: number | null;
+  feasibility: Feasibility;
+  rank: number;
+  reason: string;
+  data_source: string;
+  is_live: boolean;
+  data_freshness_seconds: number | null;
+}
+
+export interface RiskCalculation {
+  available_transfer_minutes?: number;
+  usable_transfer_minutes?: number;
+  required_transfer_minutes?: number;
+  connection_buffer_minutes?: number;
+  boarding_cutoff_deadline?: string;
+  transfer_minutes?: number;
+  safety_buffer_minutes?: number;
+  uncertainty_minutes?: number;
+  minutes_past_cutoff?: number;
+}
+
+export interface RiskBreakdown {
+  formula?: Record<string, string>;
+  thresholds?: Record<string, number>;
+  data?: {
+    source?: string;
+    is_live?: boolean;
+    captured_at?: string | null;
+    freshness_seconds?: number | null;
+    fresh_data_seconds?: number;
+    stale_data_seconds?: number;
+    provider_confidence?: number | null;
+  };
+  times?: {
+    scheduled_arrival?: string;
+    estimated_arrival?: string | null;
+    connecting_departure?: string;
+    transfer_source?: string;
+    from_platform?: string | null;
+    to_platform?: string | null;
+  };
+  calculation?: RiskCalculation;
+  result?: { risk_level?: RiskLevel; feasibility?: Feasibility; confidence?: Confidence };
+  blocking_reason?: string;
+}
+
+export interface ConnectionAnalysis {
+  id: string;
+  journey_id: string;
+  from_leg_id: string;
+  to_leg_id: string;
+  from_leg_sequence: number;
+  to_leg_sequence: number;
+  interchange: StationBrief;
+  risk_level: RiskLevel;
+  risk_score: number;
+  feasibility: Feasibility;
+  confidence: Confidence;
+  connection_buffer_minutes: number | null;
+  available_transfer_minutes: number | null;
+  required_transfer_minutes: number | null;
+  usable_transfer_minutes: number | null;
+  boarding_cutoff_minutes: number;
+  transfer_minutes: number | null;
+  safety_buffer_minutes: number;
+  uncertainty_minutes: number;
+  data_freshness_seconds: number | null;
+  is_data_stale: boolean;
+  data_source: string;
+  is_live: boolean;
+  reasons: string[];
+  recommended_action: string;
+  breakdown: RiskBreakdown;
+  thresholds: Record<string, number>;
+  created_at: string;
+  alternatives: Alternative[];
+}
+
+export interface JourneySummary {
+  id: string;
+  name: string;
+  travel_date: string;
+  status: JourneyStatus;
+  created_at: string;
+  updated_at: string | null;
+  leg_count: number;
+  connection_count: number;
+  route_label: string;
+  departure_time: string | null;
+  arrival_time: string | null;
+  delay_minutes: number;
+  worst_risk: RiskLevel;
+  worst_risk_score: number;
+  worst_risk_label: string;
+  simulated: boolean;
+  legs: JourneyLeg[];
+}
+
+export interface JourneyDetail extends JourneySummary {
+  notes: string | null;
+  connections: ConnectionAnalysis[];
+  provider_note: string;
+  last_refreshed_at: string | null;
+}
+
+export interface JourneyRisk {
+  journey_id: string;
+  journey_name: string;
+  travel_date: string;
+  generated_at: string;
+  worst_risk: RiskLevel;
+  worst_risk_score: number;
+  data_source: string;
+  is_live: boolean;
+  simulated: boolean;
+  connections: ConnectionAnalysis[];
+  overall_recommendation: string;
+}
+
+export interface AlternativesResponse {
+  journey_id: string;
+  journey_name: string;
+  generated_at: string;
+  connections: ConnectionAnalysis[];
+  available: boolean;
+  message: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  type: "delay" | "risk_change" | "alternative" | "stale_data" | "journey";
+  severity: "info" | "warning" | "critical";
+  title: string;
+  message: string;
+  journey_id: string | null;
+  analysis_id: string | null;
+  payload: Record<string, unknown>;
+  created_at: string;
+  read_at: string | null;
+}
+
+export interface RiskCounts {
+  safe: number;
+  caution: number;
+  high_risk: number;
+  missed: number;
+  unknown: number;
+}
+
+export interface ProviderHealth {
+  name: string;
+  status: string;
+  data_source: string;
+  is_live: boolean;
+  checked_at: string;
+  latency_ms: number;
+  last_data_at: string | null;
+  notes: string | null;
+  details: Record<string, unknown>;
+}
+
+export interface DashboardSummary {
+  user: { id: string; name: string; email: string; is_demo: boolean };
+  active_journeys: JourneySummary[];
+  counts: RiskCounts;
+  unread_notifications: number;
+  recent_notifications: NotificationItem[];
+  provider: ProviderHealth;
+  generated_at: string;
+  simulated: boolean;
+  next_departure: {
+    journey_id: string;
+    journey_name: string;
+    train_number: string;
+    train_name: string;
+    station_code: string;
+    station_name: string;
+    departure: string;
+  } | null;
+  recommended_actions: string[];
+}
+
+export interface UserSettings {
+  id: string;
+  email: string;
+  full_name: string;
+  is_demo: boolean;
+  email_notifications: boolean;
+  sms_notifications: boolean;
+  push_notifications: boolean;
+  delay_alerts: boolean;
+  risk_alerts: boolean;
+  alternative_alerts: boolean;
+  stale_data_alerts: boolean;
+  safety_buffer_minutes: number;
+  quiet_hours_start: string | null;
+  quiet_hours_end: string | null;
+}
+
+export interface TrainOption {
+  train_id: string;
+  train_number: string;
+  train_name: string;
+  operator: string;
+  from_station: StationBrief;
+  to_station: StationBrief;
+  service_date: string;
+  departure: string;
+  arrival: string;
+  duration_minutes: number;
+  from_platform: string | null;
+  to_platform: string | null;
+  data_source: string;
+  is_live: boolean;
+}
+
+export interface TimetableStop {
+  station: StationBrief;
+  station_timezone: string;
+  sequence: number;
+  scheduled_arrival: string | null;
+  scheduled_departure: string | null;
+  estimated_arrival: string | null;
+  estimated_departure: string | null;
+  delay_minutes: number;
+  platform: string | null;
+  day_offset: number;
+  distance_km: number | null;
+}
+
+export interface TrainStatus {
+  train: TrainSummary;
+  service_date: string;
+  status: string;
+  delay_minutes: number | null;
+  captured_at: string | null;
+  data_source: string;
+  is_live: boolean;
+  confidence: number | null;
+  freshness_seconds: number | null;
+  is_stale: boolean;
+  stale_after_seconds: number | null;
+  current_station: StationBrief | null;
+  note: string | null;
+  simulated: boolean;
+  stops: TimetableStop[];
+  data_quality: {
+    source: string;
+    is_live: boolean;
+    confidence: number | null;
+    freshness_seconds: number | null;
+    is_stale: boolean;
+    simulated: boolean;
+    note: string;
+  };
+}
+
+export interface AnalyzeRequest {
+  first_train_number?: string;
+  connecting_train_number?: string;
+  interchange_station_code?: string;
+  interchange_station_name?: string;
+  first_train_scheduled_arrival: string;
+  first_train_estimated_arrival: string | null;
+  connecting_scheduled_departure: string;
+  boarding_cutoff_minutes?: number | null;
+  platform_transfer_minutes?: number | null;
+  safety_buffer_minutes?: number | null;
+  from_platform?: string | null;
+  to_platform?: string | null;
+  transfer_source?: string;
+  data_captured_at?: string | null;
+  data_source?: string;
+  is_live?: boolean;
+  provider_confidence?: number | null;
+  first_train_cancelled?: boolean;
+  connecting_train_cancelled?: boolean;
+}
+
+export interface AnalyzeResponse {
+  risk_level: RiskLevel;
+  risk_score: number;
+  feasibility: Feasibility;
+  confidence: Confidence;
+  confidence_score: number;
+  connection_buffer_minutes: number | null;
+  available_transfer_minutes: number | null;
+  required_transfer_minutes: number | null;
+  usable_transfer_minutes: number | null;
+  boarding_cutoff_minutes: number;
+  transfer_minutes: number | null;
+  safety_buffer_minutes: number;
+  uncertainty_minutes: number;
+  data_freshness_seconds: number | null;
+  is_data_stale: boolean;
+  reasons: string[];
+  recommended_action: string;
+  breakdown: RiskBreakdown;
+  thresholds: Record<string, number>;
+}
+
+export interface SimulationResult {
+  journey: JourneyDetail;
+  notifications_created: NotificationItem[];
+  scenario: string | null;
+  simulated_at: string;
+  message: string;
+}
+
+export interface DemoScenario {
+  scenario: string;
+  label: string;
+  expected_risk: RiskLevel;
+  journey_id: string;
+  journey_name: string;
+  delay_minutes: number;
+  current_risk: RiskLevel;
+}
+
+export interface DemoStatus {
+  scenarios: DemoScenario[];
+  provider_note: string;
+  generated_at: string;
+}
+
+export interface ApiErrorBody {
+  error: {
+    code: string;
+    message: string;
+    details: Record<string, unknown>;
+  };
+}
+
+export interface Paginated<T> {
+  items: T[];
+  total: number;
+}
+
+export interface NotificationList {
+  items: NotificationItem[];
+  total: number;
+  unread: number;
+}
+
+export interface StationList {
+  items: Station[];
+  total: number;
+}
+
+export interface TrainOptionList {
+  items: TrainOption[];
+  total: number;
+  query: Record<string, string | null>;
+}

@@ -1,0 +1,607 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import useSWR, { useSWRConfig } from "swr";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Clock3,
+  FlaskConical,
+  GitBranch,
+  MapPin,
+  MoreHorizontal,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  TrainFront,
+  TriangleAlert,
+} from "lucide-react";
+import { api } from "@/services/api";
+import type { JourneyDetail } from "@/types/api";
+import { cn } from "@/lib/cn";
+import {
+  formatDateLong,
+  formatDuration,
+  formatSignedMinutes,
+  formatTime,
+} from "@/lib/format";
+import { riskStyle } from "@/lib/risk";
+import { useToast } from "@/components/ui/toast";
+import { Button, buttonClass } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardHeader, EmptyState } from "@/components/ui/card";
+import { ErrorState, PageSkeleton } from "@/components/ui/skeleton";
+import { FreshnessFrom } from "@/components/ui/relative-time";
+import { RiskBadge } from "@/components/risk/risk-badge";
+import { RiskMeter } from "@/components/risk/risk-meter";
+import { DataSourceBanner } from "@/components/risk/data-source";
+import { ConnectionCard } from "@/components/risk/connection-card";
+import { LegTimeline } from "@/components/journeys/leg-timeline";
+
+export default function JourneyDetailPage() {
+  const params = useParams<{ id: string }>();
+  const id = params.id;
+  const router = useRouter();
+  const { toast } = useToast();
+  const { mutate: globalMutate } = useSWRConfig();
+  const { data: journey, error, isLoading, mutate } = useSWR<JourneyDetail>(
+    id ? `/journeys/${id}` : null,
+    () => api.journey(id),
+  );
+  const [busy, setBusy] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  async function revalidateAll() {
+    await mutate();
+    await globalMutate((key) => typeof key === "string", undefined, { revalidate: true });
+  }
+
+  async function refresh() {
+    setBusy("refresh");
+    try {
+      const result = await api.refreshJourney(id);
+      await revalidateAll();
+      toast({
+        title: "Journey refreshed",
+        message:
+          result.notifications_created > 0
+            ? `${result.notifications_created} new notification${
+                result.notifications_created === 1 ? "" : "s"
+              } generated.`
+            : "Analysis updated. No new alerts were needed.",
+        tone: "success",
+      });
+    } catch (caught) {
+      toast({
+        title: "Refresh failed",
+        message: caught instanceof Error ? caught.message : "Unknown error",
+        tone: "error",
+      });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function updateStatus(status: string) {
+    setBusy("status");
+    try {
+      await api.updateJourney(id, { status });
+      await revalidateAll();
+      toast({ title: `Journey marked ${status}`, tone: "success" });
+    } catch (caught) {
+      toast({
+        title: "Could not update",
+        message: caught instanceof Error ? caught.message : "Unknown error",
+        tone: "error",
+      });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm(`Delete “${journey?.name ?? "this journey"}”? This cannot be undone.`)) {
+      return;
+    }
+    setBusy("delete");
+    try {
+      await api.deleteJourney(id);
+      await globalMutate((key) => typeof key === "string", undefined, { revalidate: true });
+      toast({ title: "Journey deleted", tone: "success" });
+      router.push("/journeys");
+    } catch (caught) {
+      toast({
+        title: "Delete failed",
+        message: caught instanceof Error ? caught.message : "Unknown error",
+        tone: "error",
+      });
+      setBusy(null);
+    }
+  }
+
+  async function simulate(minutes: number) {
+    if (!journey) return;
+    const firstLeg = journey.legs[0];
+    setBusy(`simulate-${minutes}`);
+    try {
+      const result =
+        minutes === 0
+          ? await api.resetJourney(id)
+          : await api.simulateDelay(id, {
+              delay_minutes: minutes,
+              train_number: firstLeg?.train.number,
+              confidence: 0.9,
+              note: `Delay injected from journey detail (${minutes} min). Simulated.`,
+            });
+      await revalidateAll();
+      toast({
+        title: minutes === 0 ? "Delay reset" : `${minutes} min delay simulated`,
+        message: `Worst connection is now ${result.journey.worst_risk_label.toLowerCase()}. ${
+          result.notifications_created.length
+        } notification(s) created.`,
+        tone: minutes >= 75 ? "info" : "success",
+      });
+    } catch (caught) {
+      toast({
+        title: "Simulation failed",
+        message: caught instanceof Error ? caught.message : "Unknown error",
+        tone: "error",
+      });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (isLoading) return <PageSkeleton />;
+  if (error || !journey) {
+    return (
+      <ErrorState
+        title="Journey not found"
+        message={
+          error instanceof Error
+            ? error.message
+            : "This journey may have been deleted or belongs to another user."
+        }
+        onRetry={() => mutate()}
+      />
+    );
+  }
+
+  const style = riskStyle(journey.worst_risk);
+  const riskyConnections = journey.connections.filter(
+    (connection) => connection.risk_level === "high_risk" || connection.risk_level === "missed",
+  );
+  const alternativeCount = journey.connections.reduce(
+    (count, connection) => count + connection.alternatives.length,
+    0,
+  );
+  const firstLeg = journey.legs[0];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <Link
+          href="/journeys"
+          className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ink-400 transition-colors hover:text-ink-800"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> All journeys
+        </Link>
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="amber">Simulated</Badge>
+              <Badge tone={journey.status === "active" ? "signal" : "outline"}>
+                {journey.status}
+              </Badge>
+              <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-400">
+                {journey.route_label} · {formatDateLong(journey.travel_date)}
+              </span>
+            </div>
+            <h1 className="mt-3 text-balance text-[clamp(1.8rem,3.4vw,2.7rem)] font-semibold leading-[1.02] tracking-[-0.05em] text-ink-900">
+              {journey.name}
+            </h1>
+            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-500">
+              <span className="inline-flex items-center gap-1.5">
+                <TrainFront className="h-3.5 w-3.5" /> {journey.leg_count} train
+                {journey.leg_count === 1 ? "" : "s"}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <GitBranch className="h-3.5 w-3.5" /> {journey.connection_count} connection
+                {journey.connection_count === 1 ? "" : "s"}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Clock3 className="h-3.5 w-3.5" />{" "}
+                {journey.delay_minutes > 0
+                  ? `${formatSignedMinutes(journey.delay_minutes)} delay`
+                  : "On time"}
+              </span>
+              {journey.last_refreshed_at ? (
+                <span className="font-mono text-[10px] text-ink-400">
+                  analyzed <FreshnessFrom timestamp={journey.last_refreshed_at} />
+                </span>
+              ) : null}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={busy === "refresh"}
+              onClick={refresh}
+              icon={<RefreshCw className="h-3.5 w-3.5" />}
+            >
+              Refresh
+            </Button>
+            <Link href={`/journeys/${journey.id}/risk`} className={buttonClass("primary", "sm")}>
+              <ShieldCheck className="h-3.5 w-3.5" /> Full risk view
+            </Link>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((open) => !open)}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-ink-900/10 bg-white text-ink-500 hover:text-ink-900"
+                aria-label="Journey actions"
+                aria-expanded={menuOpen}
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+              {menuOpen ? (
+                <div className="absolute right-0 top-11 z-20 w-48 rounded-2xl border border-ink-900/10 bg-white p-1.5 shadow-xl">
+                  {["active", "completed", "cancelled"].map((status) => (
+                    <button
+                      key={status}
+                      type="button"
+                      disabled={status === journey.status || busy === "status"}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        updateStatus(status);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs capitalize text-ink-600 hover:bg-mist-100 disabled:opacity-40"
+                    >
+                      {status === journey.status ? (
+                        <Check className="h-3.5 w-3.5 text-signal-600" />
+                      ) : (
+                        <span className="h-3.5 w-3.5" />
+                      )}
+                      Mark {status}
+                    </button>
+                  ))}
+                  <div className="my-1 border-t border-ink-900/[0.06]" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      remove();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs text-[#b02446] hover:bg-[#fdeaef]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Delete journey
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <DataSourceBanner
+        isLive={firstLeg?.is_live ?? false}
+        source={firstLeg?.data_source ?? "simulated"}
+      />
+
+      <div className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
+        <div className="space-y-5">
+          <div className="overflow-hidden rounded-[1.5rem] border border-ink-900/[0.08] bg-white">
+            <div className={cn("h-1 w-full", style.bar)} />
+            <div className="p-5 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex items-end gap-3">
+                  <div>
+                    <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-ink-400">
+                      Departure
+                    </p>
+                    <p className="font-mono text-4xl font-semibold tabular-nums tracking-[-0.06em] text-ink-900">
+                      {formatTime(journey.departure_time)}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-ink-400">
+                      {firstLeg?.from_station.name ?? "Origin"}
+                    </p>
+                  </div>
+                  <span className="mb-2 text-ink-200">→</span>
+                  <div>
+                    <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-ink-400">
+                      Arrival
+                    </p>
+                    <p className="font-mono text-4xl font-semibold tabular-nums tracking-[-0.06em] text-ink-400">
+                      {formatTime(journey.arrival_time)}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-ink-400">
+                      {journey.legs.at(-1)?.to_station.name ?? "Destination"}
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <RiskBadge level={journey.worst_risk} score={journey.worst_risk_score} size="lg" />
+                  <p className="mt-2 max-w-[220px] text-[11px] leading-relaxed text-ink-400">
+                    {style.description}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5">
+                <RiskMeter
+                  level={journey.worst_risk}
+                  score={journey.worst_risk_score}
+                  label="Worst connection risk"
+                />
+              </div>
+
+              <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  [
+                    "Duration",
+                    formatDuration(
+                      journey.departure_time && journey.arrival_time
+                        ? (new Date(journey.arrival_time).getTime() -
+                            new Date(journey.departure_time).getTime()) /
+                            60000
+                        : null,
+                    ),
+                  ],
+                  ["Trains", String(journey.leg_count)],
+                  ["Connections", String(journey.connection_count)],
+                  ["Alternatives", String(alternativeCount)],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-xl bg-mist-50 px-3 py-2">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink-400">
+                      {label}
+                    </p>
+                    <p className="mt-0.5 font-mono text-sm font-semibold text-ink-900">{value}</p>
+                  </div>
+                ))}
+              </div>
+
+              {journey.notes ? (
+                <p className="mt-4 rounded-xl border border-ink-900/[0.06] bg-mist-50 px-3.5 py-2.5 text-xs leading-relaxed text-ink-500">
+                  {journey.notes}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <Card className="p-5 sm:p-6">
+            <CardHeader
+              eyebrow="Itinerary"
+              title="Legs & transfers"
+              subtitle="Scheduled and estimated times in IST. Platforms are from the simulated provider."
+              action={<Badge tone="outline">{journey.legs.length} legs</Badge>}
+            />
+            <div className="mt-5">
+              <LegTimeline legs={journey.legs} />
+            </div>
+          </Card>
+
+          <div>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold tracking-[-0.02em] text-ink-900">
+                  Connection analysis
+                </h2>
+                <p className="mt-0.5 text-[11px] text-ink-400">
+                  Deterministic risk for each transfer point.
+                </p>
+              </div>
+              {journey.connections.length ? (
+                <Link
+                  href={`/journeys/${journey.id}/risk`}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-signal-700 hover:text-signal-600"
+                >
+                  Open risk dashboard <ArrowRight className="h-3 w-3" />
+                </Link>
+              ) : null}
+            </div>
+
+            {journey.connections.length ? (
+              <div className="space-y-3">
+                {journey.connections.map((connection) => (
+                  <ConnectionCard
+                    key={connection.id}
+                    analysis={connection}
+                    journeyId={journey.id}
+                    defaultOpen={journey.connections.length === 1}
+                  />
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                icon={<ShieldCheck className="h-5 w-5" />}
+                title="No transfers on this journey"
+                description="This is a single-train itinerary, so there is no connection risk to calculate. Fog Mode still tracks the train's running status."
+              />
+            )}
+          </div>
+
+          {alternativeCount > 0 ? (
+            <Card className="p-5 sm:p-6">
+              <CardHeader
+                eyebrow="Recovery"
+                title="Feasible alternatives"
+                subtitle="Provider-sourced services that remain catchable if the connection fails."
+                action={
+                  <Link
+                    href="/alternatives"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-signal-700 hover:text-signal-600"
+                  >
+                    All alternatives <ArrowRight className="h-3 w-3" />
+                  </Link>
+                }
+              />
+              <div className="mt-4 space-y-2">
+                {riskyConnections.flatMap((connection) =>
+                  connection.alternatives.slice(0, 3).map((alternative) => (
+                    <div
+                      key={alternative.id}
+                      className="flex flex-wrap items-center gap-3 rounded-xl border border-signal-200 bg-signal-50/50 px-3.5 py-3"
+                    >
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-signal-700">
+                        <TrainFront className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-ink-900">
+                          {alternative.train.number} · {alternative.train.name}
+                        </p>
+                        <p className="font-mono text-[10px] text-ink-500">
+                          {alternative.from_station.code}{" "}
+                          {formatTime(alternative.scheduled_departure)} →{" "}
+                          {alternative.to_station.code}{" "}
+                          {formatTime(alternative.scheduled_arrival)}
+                        </p>
+                      </div>
+                      <div className="ml-auto text-right">
+                        <p className="font-mono text-[10px] text-signal-700">
+                          {alternative.transfer_buffer_minutes !== null
+                            ? `${Math.round(alternative.transfer_buffer_minutes)} min buffer`
+                            : "buffer unknown"}
+                        </p>
+                        <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-ink-400">
+                          rank {alternative.rank} · {alternative.feasibility}
+                        </p>
+                      </div>
+                    </div>
+                  )),
+                )}
+              </div>
+            </Card>
+          ) : null}
+        </div>
+
+        <aside className="space-y-4">
+          <Card className="p-5">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-ink-900">
+              <ShieldCheck className="h-4 w-4 text-signal-600" /> Recommendation
+            </h2>
+            <p className="mt-2 text-[13px] leading-relaxed text-ink-600">
+              {journey.connections[0]?.recommended_action ??
+                "No transfer risk on this journey. Keep an eye on departure status."}
+            </p>
+            <div className="mt-4 flex items-center justify-between rounded-xl bg-mist-50 px-3 py-2.5">
+              <span className="text-[11px] text-ink-400">Provider data</span>
+              <span className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-[#8a5a00]">
+                {journey.provider_note.includes("simulated") ? "simulated" : "live"}
+              </span>
+            </div>
+            {riskyConnections.length ? (
+              <Link href="/alternatives" className={buttonClass("signal", "sm", "mt-4 w-full")}>
+                <GitBranch className="h-3.5 w-3.5" /> Find alternatives
+              </Link>
+            ) : null}
+          </Card>
+
+          <Card className="p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-ink-900">
+                <FlaskConical className="h-4 w-4 text-[#8a5a00]" /> Demo controls
+              </h2>
+              <Badge tone="amber">local only</Badge>
+            </div>
+            <p className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
+              Inject a simulated delay for {firstLeg?.train.number ?? "the first train"} and watch
+              the analysis recompute.
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {[15, 45, 75, 95].map((minutes) => (
+                <Button
+                  key={minutes}
+                  variant="secondary"
+                  size="sm"
+                  loading={busy === `simulate-${minutes}`}
+                  onClick={() => simulate(minutes)}
+                  disabled={Boolean(busy)}
+                >
+                  +{minutes} min
+                </Button>
+              ))}
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mt-2 w-full"
+              loading={busy === "simulate-0"}
+              onClick={() => simulate(0)}
+              disabled={Boolean(busy)}
+            >
+              Reset to on time
+            </Button>
+            <Link
+              href="/demo"
+              className="mt-3 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-ink-500 hover:text-ink-900"
+            >
+              Open full demo lab <ArrowRight className="h-3 w-3" />
+            </Link>
+          </Card>
+
+          <Card className="p-5">
+            <h2 className="text-sm font-semibold text-ink-900">Journey details</h2>
+            <dl className="mt-3 space-y-2.5 text-xs">
+              <Detail label="Travel date" value={formatDateLong(journey.travel_date)} />
+              <Detail label="Status" value={journey.status} capitalize />
+              <Detail
+                label="Created"
+                value={<FreshnessFrom timestamp={journey.created_at} />}
+              />
+              <Detail
+                label="Last analysis"
+                value={
+                  journey.last_refreshed_at ? (
+                    <FreshnessFrom timestamp={journey.last_refreshed_at} />
+                  ) : (
+                    "Not analyzed"
+                  )
+                }
+              />
+              <Detail label="Current delay" value={formatSignedMinutes(journey.delay_minutes)} />
+            </dl>
+          </Card>
+
+          {journey.connections.length ? (
+            <div className="rounded-2xl border border-[#ead9a8] bg-[#fdf7e7] p-4">
+              <p className="flex items-center gap-2 text-[11px] font-semibold text-[#8a5a00]">
+                <TriangleAlert className="h-3.5 w-3.5" /> Not for real travel
+              </p>
+              <p className="mt-1.5 text-[10px] leading-relaxed text-[#8a5a00]/75">
+                All services, delays and platforms are fictional. Always confirm connections on
+                official railway displays.
+              </p>
+            </div>
+          ) : null}
+
+          <div className="flex items-center justify-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-300">
+            <MapPin className="h-3 w-3" /> {journey.route_label}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Detail({
+  label,
+  value,
+  capitalize = false,
+}: {
+  label: string;
+  value: React.ReactNode;
+  capitalize?: boolean;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <dt className="text-ink-400">{label}</dt>
+      <dd className={cn("font-mono text-[11px] font-medium text-ink-700", capitalize && "capitalize")}>
+        {value}
+      </dd>
+    </div>
+  );
+}

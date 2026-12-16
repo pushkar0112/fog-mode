@@ -1,0 +1,145 @@
+# Fog Mode
+
+**Know before the connection disappears.**
+
+Fog Mode is a local, fully simulated train-connection risk monitor. It watches a passenger's
+multi-leg journey, calculates whether each transfer is still reachable, explains the maths, lists
+provider-sourced recovery options, and raises deduplicated alerts when the situation changes.
+
+> **Demo data notice.** Every station, train, timetable and delay in this repository is fictional
+> and clearly labelled as simulated. No live railway API, booking system or production
+> authentication is included. Do not use this build for real travel decisions.
+
+![Fog Mode stack](https://img.shields.io/badge/stack-Next.js%20%2B%20FastAPI%20%2B%20PostgreSQL-0f172a)
+
+## What it does
+
+- **Five deterministic verdicts** — `SAFE`, `CAUTION`, `HIGH_RISK`, `MISSED`, `UNKNOWN`.
+- **Explainable risk** — every analysis stores its inputs, formula, thresholds and reasons.
+- **Honest unknowns** — missing transfer time or stale status is never treated as zero/on-time.
+- **Real alternatives** — recovery trains come only from the provider timetable; availability is
+  never invented.
+- **Deduplicated notifications** — delay, risk change, alternative and stale-data alerts are
+  generated once per meaningful event.
+- **Four demo scenarios** — safe, caution, high-risk and missed connections, plus stale-data and
+  custom-delay controls.
+- **Tests at every layer** — Pytest, Vitest/Testing Library and Playwright.
+
+## Screens
+
+| Route | Purpose |
+| --- | --- |
+| `/` | Editorial landing page and product explanation |
+| `/dashboard` | Today's exposure, next departure, journeys and alerts |
+| `/planner` | Build a one- or two-train journey and analyse it |
+| `/journeys`, `/journeys/[id]` | Journey list and detail with legs, transfers and controls |
+| `/journeys/[id]/risk` | Connection-by-connection risk evidence |
+| `/risk` | Portfolio risk board grouped by severity |
+| `/alternatives` | Recovery options for high-risk and missed connections |
+| `/notifications` | Alert centre with read state |
+| `/settings` | Demo passenger preferences |
+| `/demo` | Scenario lab: A–D, custom delays and stale injection |
+
+## Quick start
+
+### Prerequisites
+
+- Docker (for PostgreSQL 16)
+- Python 3.12 and [`uv`](https://docs.astral.sh/uv/)
+- Node.js 20+ and npm
+
+### One-time setup
+
+```bash
+cp .env.example .env
+cp .env.example frontend/.env.local
+
+make db-up          # PostgreSQL on localhost:5432
+make setup          # Python venv + backend/frontend dependencies
+make migrate        # Alembic schema
+make seed           # 10 stations, 10 fictional trains, demo scenarios A–D
+```
+
+### Run
+
+```bash
+# Terminal 1
+make backend        # http://localhost:8000  (docs at /docs)
+
+# Terminal 2
+make frontend       # http://localhost:3000
+```
+
+Or use the convenience script, which starts PostgreSQL, migrates, seeds and runs both servers:
+
+```bash
+./scripts/start-local.sh
+```
+
+Open <http://localhost:3000>. To walk through the demo, start at `/demo` and press
+**Run all scenarios**.
+
+### Verify
+
+```bash
+make test                 # Pytest + Vitest
+make lint                 # Ruff + ESLint
+cd frontend && npm run build
+make e2e                  # Playwright (requires both servers + seeded DB)
+```
+
+Recorded results for this repository are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#test-results).
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md) — layers, data flow and design decisions.
+- [API reference](docs/API.md) — every endpoint, request shape and error style.
+- [Database](docs/DATABASE.md) — schema, relationships and seed data.
+- [Risk engine](docs/RISK_ENGINE.md) — formula, decision order and worked examples.
+- [Development](docs/DEVELOPMENT.md) — setup, demo script, tests and troubleshooting.
+
+## Repository layout
+
+```text
+backend/                 FastAPI, SQLAlchemy, Alembic, Pytest
+  app/api/v1/            HTTP routers
+  app/services/          risk, alternatives, notifications, train data, monitoring
+  app/models/            SQLAlchemy schema
+  app/db/seed.py         simulated demo data
+  tests/                 unit + API integration tests
+frontend/                Next.js App Router, Tailwind, SWR, Recharts
+  app/                   routes
+  components/            risk, journey, layout and UI primitives
+  e2e/                   Playwright specs
+infrastructure/local/    Docker Compose for PostgreSQL
+scripts/                 local start and verification helpers
+docs/                    architecture, API, database and risk documentation
+```
+
+## Demo scenarios
+
+| Scenario | Delay | Expected verdict | What it shows |
+| --- | --- | --- | --- |
+| A | 0 min | Safe | Comfortable buffer |
+| B | 45 min | Caution | Tight but usable transfer |
+| C | 75 min | High risk | Unlikely transfer; alternatives appear |
+| D | 95 min | Missed | Boarding cutoff passed; recovery required |
+
+Scenario data is regenerated by `make seed`. Seeded statuses are observations with a 15-minute
+freshness window; use **Run all scenarios** in the demo lab to re-inject fresh simulated statuses
+before a walkthrough. The **Inject stale status** control deliberately backdates a capture to show
+the `UNKNOWN` verdict.
+
+## Scope and limitations
+
+- Single demo passenger, no authentication, no multi-tenancy. This is deliberate and documented.
+- The provider is `MockTrainDataProvider`; the abstraction is ready for a real feed, but none is
+  configured.
+- Alternatives reflect timetable feasibility only. Seat inventory and fares are not modelled, and
+  the UI never claims otherwise.
+- Simulation endpoints are disabled when `APP_ENV=production`.
+- No AWS deployment or committed secrets. Local credentials in `.env.example` are for Docker only.
+
+## Licence / attribution
+
+Built for a hackathon demonstration. All railway names, numbers and timings are fictional.
