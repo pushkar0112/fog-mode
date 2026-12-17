@@ -14,7 +14,6 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.constants import (
-    DataSource,
     Feasibility,
     RiskLevel,
     TrainStatus,
@@ -94,7 +93,7 @@ def find_alternatives(
             candidates=[],
             message=(
                 f"No other services from {interchange.code} to {final_destination.code} were "
-                f"found in the simulated timetable for the next {search_horizon_hours} hours. "
+                f"found in the provider timetable for the next {search_horizon_hours} hours. "
                 "No alternative is invented when provider data is unavailable."
             ),
         )
@@ -115,6 +114,7 @@ def find_alternatives(
             or origin_stop.sequence >= destination_stop.sequence
             or origin_stop.scheduled_departure is None
             or destination_stop.scheduled_arrival is None
+            or destination_stop.scheduled_arrival <= origin_stop.scheduled_departure
         ):
             continue
 
@@ -138,15 +138,16 @@ def find_alternatives(
         if status is not None and status.status is TrainStatus.CANCELLED:
             continue
 
+        known_status = bool(
+            status is not None
+            and status.status in {TrainStatus.ON_TIME, TrainStatus.DELAYED}
+            and status.delay_minutes is not None
+        )
         departure_delay = (
-            status.delay_for_station(interchange.code)
-            if status is not None and status.status is not TrainStatus.UNKNOWN
-            else 0
+            status.delay_for_station(interchange.code) if known_status and status else 0
         )
         arrival_delay = (
-            status.delay_for_station(final_destination.code)
-            if status is not None and status.status is not TrainStatus.UNKNOWN
-            else 0
+            status.delay_for_station(final_destination.code) if known_status and status else 0
         )
         estimated_departure = origin_stop.scheduled_departure + timedelta(minutes=departure_delay)
         estimated_arrival_at_destination = destination_stop.scheduled_arrival + timedelta(
@@ -163,16 +164,25 @@ def find_alternatives(
             continue
 
         freshness = status.freshness_seconds(now) if status else None
-        stale_note = (
-            " Status data is stale, so this recommendation is timetable-based."
-            if status and status.is_stale(now)
-            else ""
-        )
+        if status is None:
+            source_note = (
+                " Based on the provider timetable; no running status was supplied."
+                if not timetable.is_live
+                else " Based on the live provider timetable; no running status was supplied."
+            )
+        elif status.is_stale(now):
+            source_note = " Status data is stale, so this recommendation is timetable-based."
+        elif not known_status:
+            source_note = " Running status is unknown; this uses the scheduled timetable."
+        else:
+            source_note = ""
+        booked_departure = to_leg.scheduled_departure.strftime("%H:%M")
         reason = (
-            f"Departs {interchange.code} at {estimated_departure.strftime('%H:%M')} "
+            f"Better than booked {to_leg.train.number} ({booked_departure}): departs "
+            f"{interchange.code} at {estimated_departure.strftime('%H:%M')} "
             f"({estimated_departure.strftime('%d %b')}), after your estimated "
             f"{estimated_arrival.strftime('%H:%M')} arrival. Transfer + boarding needs "
-            f"{required:.0f} min, leaving a {buffer:+.0f} min buffer.{stale_note}"
+            f"{required:.0f} min, leaving a {buffer:+.0f} min buffer.{source_note}"
         )
         candidates.append(
             AlternativeCandidate(
@@ -188,8 +198,8 @@ def find_alternatives(
                 feasibility=feasibility,
                 rank=0,
                 reason=reason,
-                data_source=status.data_source if status else DataSource.SIMULATED.value,
-                is_live=status.is_live if status else False,
+                data_source=status.data_source if status else timetable.data_source,
+                is_live=status.is_live if status else timetable.is_live,
                 data_freshness_seconds=round(freshness, 1) if freshness is not None else None,
             )
         )
@@ -198,7 +208,7 @@ def find_alternatives(
         return AlternativeSearchResult(
             candidates=[],
             message=(
-                "The simulated timetable has services on this route, but none leave enough "
+                "The provider timetable has services on this route, but none leave enough "
                 "time for a feasible transfer after your estimated arrival. No alternative "
                 "is recommended rather than fabricating availability."
             ),

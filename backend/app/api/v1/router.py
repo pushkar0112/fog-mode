@@ -3,10 +3,13 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.api.v1 import (
+    admin,
+    auth,
     connections,
     dashboard,
     health,
     journeys,
+    monitoring,
     notifications,
     simulation,
     stations,
@@ -16,9 +19,12 @@ from app.api.v1 import settings as settings_routes
 
 api_router = APIRouter()
 api_router.include_router(health.router)
+api_router.include_router(auth.router)
+api_router.include_router(admin.router)
 api_router.include_router(stations.router)
 api_router.include_router(trains.router)
 api_router.include_router(journeys.router)
+api_router.include_router(monitoring.router)
 api_router.include_router(connections.router)
 api_router.include_router(notifications.router)
 api_router.include_router(dashboard.router)

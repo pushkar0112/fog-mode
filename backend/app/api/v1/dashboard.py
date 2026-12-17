@@ -99,6 +99,11 @@ def dashboard_summary(db: DbSession, user: CurrentUser) -> dict:
     ).all()
 
     provider = TrainDataService(db).provider_health()
+    simulated = (
+        all(summary["simulated"] for summary in summaries)
+        if summaries
+        else not provider.is_live
+    )
     return {
         "user": {
             "id": str(user.id),
@@ -122,7 +127,7 @@ def dashboard_summary(db: DbSession, user: CurrentUser) -> dict:
             "details": provider.details,
         },
         "generated_at": now,
-        "simulated": True,
+        "simulated": simulated,
         "next_departure": next_departure,
         "recommended_actions": actions[:5],
     }

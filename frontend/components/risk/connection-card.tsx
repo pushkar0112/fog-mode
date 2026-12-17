@@ -118,7 +118,14 @@ export function ConnectionCard({
 
         <div className="space-y-2.5 rounded-2xl bg-mist-50 p-4">
           <dl className="space-y-2 text-xs">
-            <Row label="Transfer walk" value={`${analysis.transfer_minutes ?? "unknown"} min`} />
+            <Row
+              label="Transfer walk"
+              value={
+                analysis.transfer_minutes === null
+                  ? "unknown"
+                  : `${analysis.transfer_minutes} min`
+              }
+            />
             <Row
               label="Safety buffer"
               value={`${analysis.safety_buffer_minutes} min`}
@@ -132,8 +139,25 @@ export function ConnectionCard({
               }
               warn={analysis.is_data_stale}
             />
-            <Row label="Provider" value={analysis.data_source} />
+            <Row
+              label="Provider"
+              value={
+                analysis.breakdown?.data?.is_live
+                  ? `${analysis.data_source} (live)`
+                  : analysis.data_source === "simulated"
+                    ? "simulated provider"
+                    : `${analysis.data_source} (not live)`
+              }
+            />
           </dl>
+          {analysis.risk_level === "unknown" ? (
+            <p className="rounded-xl border border-ink-900/10 bg-white px-3 py-2 text-[11px] leading-relaxed text-ink-600">
+              Unverified (not a confirmed disruption):{" "}
+              {analysis.breakdown?.blocking_reason ??
+                analysis.reasons[0] ??
+                "Essential transfer or status data is missing or stale."}
+            </p>
+          ) : null}
         </div>
       </div>
 

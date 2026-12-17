@@ -21,7 +21,11 @@ from app.models import (
 from app.schemas.journey import JourneyCreate, JourneyLegCreate, JourneyUpdate
 from app.services.monitor import RefreshResult, refresh_journey
 from app.services.notifications.service import NotificationService
-from app.services.train_data.service import TrainDataService, today_in_timezone
+from app.services.train_data.service import (
+    TrainDataService,
+    ensure_timetable_train,
+    today_in_timezone,
+)
 
 
 def _station_by_code(db: Session, code: str) -> Station:
@@ -56,6 +60,57 @@ def _train_by_number(db: Session, number: str) -> Train:
     return train
 
 
+def _timetable_for_missing_train(
+    db: Session,
+    data_service: TrainDataService,
+    train_number: str,
+    from_station: Station,
+    to_station: Station,
+    travel_date: date,
+) -> tuple[Train, date] | None:
+    """Resolve a live-provider train that is not yet in the local catalogue.
+
+    Live providers can return trains that were never seeded locally. The timetable
+    is the source of truth for the service date and route, so resolve it before
+    creating the journey and persist a local train record for foreign keys.
+    """
+    found_other_date = False
+    for day_offset in range(0, 4):
+        service_date = travel_date - timedelta(days=day_offset)
+        timetable = data_service.get_timetable(train_number, service_date)
+        if timetable is None:
+            continue
+        from_stop = timetable.stop_for(from_station.code)
+        to_stop = timetable.stop_for(to_station.code)
+        if (
+            from_stop is None
+            or to_stop is None
+            or from_stop.sequence >= to_stop.sequence
+            or from_stop.scheduled_departure is None
+            or to_stop.scheduled_arrival is None
+        ):
+            continue
+        found_other_date = True
+        if from_stop.scheduled_departure.date() != travel_date:
+            continue
+        train = ensure_timetable_train(db, timetable)
+        return train, service_date
+    if found_other_date:
+        raise AppError(
+            f"{train_number} does not serve {from_station.code} → {to_station.code} "
+            f"on {travel_date.isoformat()}.",
+            status_code=422,
+            code="train_not_running",
+            details={"service_date": travel_date.isoformat()},
+        )
+    raise AppError(
+        f"Train {train_number.upper()} was not found in the timetable provider.",
+        status_code=404,
+        code="train_not_found",
+        details={"train_number": train_number.upper()},
+    )
+
+
 def build_legs(
     db: Session,
     data_service: TrainDataService,
@@ -65,39 +120,75 @@ def build_legs(
     """Resolve train/station selections into concrete dated journey legs."""
     legs: list[JourneyLeg] = []
     for sequence, spec in enumerate(specs):
-        train = _train_by_number(db, spec.train_number)
+        train = db.scalar(
+            select(Train)
+            .where(Train.number == spec.train_number.upper())
+            .options(
+                selectinload(Train.stops).selectinload(TrainStop.station),
+                selectinload(Train.source_station),
+                selectinload(Train.destination_station),
+            )
+        )
         from_station = _station_by_code(db, spec.from_station_code)
         to_station = _station_by_code(db, spec.to_station_code)
 
-        from_stop = next((stop for stop in train.stops if stop.station_id == from_station.id), None)
-        to_stop = next((stop for stop in train.stops if stop.station_id == to_station.id), None)
-        if from_stop is None or to_stop is None:
-            raise AppError(
-                f"{train.number} does not serve both {from_station.code} and {to_station.code}.",
-                status_code=422,
-                code="invalid_route",
-                details={
-                    "train_number": train.number,
-                    "from_station": from_station.code,
-                    "to_station": to_station.code,
-                },
+        if train is not None:
+            from_stop = next(
+                (stop for stop in train.stops if stop.station_id == from_station.id), None
             )
-        if from_stop.sequence >= to_stop.sequence:
-            raise AppError(
-                f"On {train.number}, {from_station.code} occurs after {to_station.code}.",
-                status_code=422,
-                code="invalid_leg_direction",
+            to_stop = next((stop for stop in train.stops if stop.station_id == to_station.id), None)
+            if from_stop is None or to_stop is None:
+                raise AppError(
+                    f"{train.number} does not serve both {from_station.code} "
+                    f"and {to_station.code}.",
+                    status_code=422,
+                    code="invalid_route",
+                    details={
+                        "train_number": train.number,
+                        "from_station": from_station.code,
+                        "to_station": to_station.code,
+                    },
+                )
+            if from_stop.sequence >= to_stop.sequence:
+                raise AppError(
+                    f"On {train.number}, {from_station.code} occurs after {to_station.code}.",
+                    status_code=422,
+                    code="invalid_leg_direction",
+                )
+            service_date = travel_date - timedelta(days=from_stop.day_offset)
+            timetable = data_service.get_timetable(train.number, service_date)
+            if timetable is None:
+                raise AppError(
+                    f"{train.number} does not run on {service_date.strftime('%d %b %Y')}.",
+                    status_code=422,
+                    code="train_not_running",
+                    details={"service_date": service_date.isoformat()},
+                )
+        else:
+            resolved = _timetable_for_missing_train(
+                db,
+                data_service,
+                spec.train_number,
+                from_station,
+                to_station,
+                travel_date,
             )
+            if resolved is None:
+                raise AppError(
+                    f"Train {spec.train_number.upper()} was not found in the timetable provider.",
+                    status_code=404,
+                    code="train_not_found",
+                )
+            train, service_date = resolved
+            timetable = data_service.get_timetable(train.number, service_date)
+            if timetable is None:
+                raise AppError(
+                    f"{train.number} does not run on {service_date.strftime('%d %b %Y')}.",
+                    status_code=422,
+                    code="train_not_running",
+                    details={"service_date": service_date.isoformat()},
+                )
 
-        service_date = travel_date - timedelta(days=from_stop.day_offset)
-        timetable = data_service.get_timetable(train.number, service_date)
-        if timetable is None:
-            raise AppError(
-                f"{train.number} does not run on {service_date.strftime('%d %b %Y')}.",
-                status_code=422,
-                code="train_not_running",
-                details={"service_date": service_date.isoformat()},
-            )
         timetable_from = timetable.stop_for(from_station.code)
         timetable_to = timetable.stop_for(to_station.code)
         if (

@@ -1,40 +1,52 @@
-"""Background monitoring worker (local, no Redis required).
+"""Lease-aware background monitoring worker CLI.
 
 Usage:
     python -m app.workers.monitor --once
     python -m app.workers.monitor --interval 120
 
-The worker refreshes every active journey, writes new analyses, and creates
-deduplicated notifications. Run it alongside the API for continuous monitoring.
+The CLI delegates to the same PostgreSQL-lease-locked, quota-aware scheduler
+used by the FastAPI background loop. Running it alongside API workers therefore
+does not create overlapping cycles or duplicate provider requests.
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+import os
+import socket
 import time
-from datetime import UTC, datetime
 
 from app.core.config import settings
 from app.core.logging import configure_logging
-from app.db.session import SessionLocal
-from app.services.monitor import refresh_all_active_journeys
+from app.services.monitoring_scheduler import run_locked_monitoring_cycle
 
 logger = logging.getLogger("fogmode.worker")
 
 
-def run_once() -> int:
-    db = SessionLocal()
-    try:
-        results = refresh_all_active_journeys(db, now=datetime.now(UTC))
-        notification_count = sum(len(result.notifications) for result in results)
-        logger.info(
-            "monitor_cycle_complete",
-            extra={"journeys": len(results), "notifications": notification_count},
-        )
-        return notification_count
-    finally:
-        db.close()
+def run_once(*, cycle_interval_seconds: int | None = None) -> int:
+    summary = run_locked_monitoring_cycle(
+        worker_id=f"cli-worker:{socket.gethostname()}:{os.getpid()}",
+        cycle_interval_seconds=cycle_interval_seconds,
+    )
+    logger.info(
+        "monitor_cycle_complete",
+        extra={
+            "cycle_id": summary.cycle_id,
+            "eligible": summary.eligible,
+            "checked": summary.checked,
+            "skipped": (
+                summary.skipped_interval
+                + summary.skipped_completed
+                + summary.skipped_inflight
+            ),
+            "skipped_locked": summary.skipped_locked,
+            "errors": summary.errors,
+            "stopped_quota": summary.stopped_quota,
+            "lease_lost": summary.lease_lost,
+        },
+    )
+    return summary.checked
 
 
 def main() -> None:
@@ -50,11 +62,11 @@ def main() -> None:
     configure_logging(settings.log_level)
     logger.info("worker_started", extra={"interval": args.interval})
     if args.once:
-        run_once()
+        run_once(cycle_interval_seconds=settings.monitoring_cycle_interval_seconds)
         return
     while True:
         try:
-            run_once()
+            run_once(cycle_interval_seconds=max(10, args.interval))
         except Exception:
             logger.exception("monitor_cycle_failed")
         time.sleep(max(10, args.interval))

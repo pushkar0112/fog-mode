@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
-from app.core.constants import RISK_SEVERITY, RiskLevel
+from app.core.constants import RISK_SEVERITY, RiskLevel, TrainStatus
 from app.core.errors import NotFoundError
 from app.models import (
     AlternativeRecommendation,
@@ -53,6 +53,7 @@ def train_summary(train: Train) -> dict:
 
 
 def leg_out(leg: JourneyLeg, runtime: LegRuntime | None) -> dict:
+    provider_status = runtime.status if runtime else None
     return {
         "id": leg.id,
         "sequence": leg.sequence,
@@ -71,6 +72,25 @@ def leg_out(leg: JourneyLeg, runtime: LegRuntime | None) -> dict:
         "data_source": runtime.data_source if runtime else "simulated",
         "is_live": runtime.is_live if runtime else False,
         "data_captured_at": runtime.data_captured_at if runtime else None,
+        "source_updated_at": (
+            provider_status.source_updated_at if provider_status else None
+        ),
+        "fetched_at": provider_status.fetched_at if provider_status else None,
+        "current_station_code": (
+            provider_status.current_station_code if provider_status else None
+        ),
+        "current_station_name": (
+            provider_status.current_station_name if provider_status else None
+        ),
+        "next_station_code": provider_status.next_station_code if provider_status else None,
+        "next_station_name": provider_status.next_station_name if provider_status else None,
+        "provider_expected_arrival": (
+            provider_status.expected_arrival if provider_status else None
+        ),
+        "provider_actual_arrival": (
+            provider_status.actual_arrival if provider_status else None
+        ),
+        "next_platform": provider_status.platform if provider_status else None,
         "confidence": runtime.confidence if runtime else None,
         "freshness_seconds": runtime.freshness_seconds if runtime else None,
         "is_stale": runtime.is_stale if runtime else True,
@@ -155,12 +175,30 @@ def journey_summary(
     if analyses is None:
         analyses = latest_analyses(db, journey.id)
 
-    worst_risk = RiskLevel.SAFE.value if analyses or len(legs) <= 1 else RiskLevel.UNKNOWN.value
-    worst_score = 0
-    for analysis in analyses:
-        if RISK_SEVERITY.get(analysis.risk_level, 0) > RISK_SEVERITY.get(worst_risk, 0):
-            worst_risk = analysis.risk_level
-            worst_score = analysis.risk_score
+    if analyses:
+        worst_risk = RiskLevel.SAFE.value
+        worst_score = 0
+        for analysis in analyses:
+            if RISK_SEVERITY.get(analysis.risk_level, 0) > RISK_SEVERITY.get(
+                worst_risk, 0
+            ):
+                worst_risk = analysis.risk_level
+                worst_score = analysis.risk_score
+    else:
+        # A single leg has no transfer risk, but it must not be presented as SAFE
+        # when its train status is unknown, cancelled, or stale/unavailable.
+        single_runtime = runtimes[0] if len(runtimes) == 1 else None
+        single_known = bool(
+            single_runtime is not None
+            and single_runtime.status is not None
+            and single_runtime.status.status in {TrainStatus.ON_TIME, TrainStatus.DELAYED}
+            and not single_runtime.is_stale
+        )
+        safe_without_connections = len(legs) <= 1 and single_known
+        worst_risk = (
+            RiskLevel.SAFE.value if safe_without_connections else RiskLevel.UNKNOWN.value
+        )
+        worst_score = 0 if safe_without_connections else 50
 
     delays = [runtime.delay_minutes for runtime in runtimes if runtime.delay_minutes is not None]
     departure = legs[0].scheduled_departure if legs else None
@@ -178,6 +216,8 @@ def journey_summary(
         "name": journey.name,
         "travel_date": journey.travel_date,
         "status": journey.status,
+        "monitoring_state": journey.monitoring_state,
+        "last_monitored_at": journey.last_monitored_at,
         "created_at": journey.created_at,
         "updated_at": journey.updated_at,
         "leg_count": len(legs),
@@ -185,11 +225,13 @@ def journey_summary(
         "route_label": route_label,
         "departure_time": departure,
         "arrival_time": arrival,
-        "delay_minutes": max(delays) if delays else 0,
+        "delay_minutes": max(delays) if delays else None,
         "worst_risk": worst_risk,
         "worst_risk_score": worst_score,
         "worst_risk_label": RISK_LABELS.get(worst_risk, "Unverified"),
-        "simulated": True,
+        "simulated": (
+            all(not runtime.is_live for runtime in runtimes) if runtimes else True
+        ),
         "legs": [
             leg_out(leg, runtimes[index] if index < len(runtimes) else None)
             for index, leg in enumerate(legs)
@@ -209,13 +251,25 @@ def journey_detail(
     legs = sorted(journey.legs, key=lambda leg: leg.sequence)
     runtimes = [data_service.status_for_leg(leg, now=now) for leg in legs]
     summary = journey_summary(db, journey, analyses=analyses, runtimes=runtimes, now=now)
+    if not runtimes or all(not runtime.is_live for runtime in runtimes):
+        provider_note = (
+            "All train information is simulated demonstration data, not live railway data."
+        )
+    elif all(runtime.is_live for runtime in runtimes):
+        provider_note = (
+            "Train information comes from the configured live provider. Check source "
+            "update time and freshness before travel."
+        )
+    else:
+        provider_note = (
+            "This journey mixes live provider data and simulated train data. Check the "
+            "data source shown on each leg before travel."
+        )
     summary.update(
         {
             "notes": journey.notes,
             "connections": [analysis_out(analysis) for analysis in analyses],
-            "provider_note": (
-                "All train information is simulated demonstration data, not live railway data."
-            ),
+            "provider_note": provider_note,
             "last_refreshed_at": analyses[0].created_at if analyses else None,
         }
     )

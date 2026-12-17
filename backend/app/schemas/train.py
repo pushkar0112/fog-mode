@@ -40,7 +40,7 @@ class TimetableStopOut(BaseModel):
     scheduled_departure: datetime | None = None
     estimated_arrival: datetime | None = None
     estimated_departure: datetime | None = None
-    delay_minutes: int = 0
+    delay_minutes: int | None = None
     platform: str | None = None
     day_offset: int = 0
     distance_km: float | None = None
@@ -64,6 +64,16 @@ class TrainStatusOut(BaseModel):
     is_stale: bool = False
     stale_after_seconds: int | None = None
     current_station: StationBrief | None = None
+    current_station_code: str | None = None
+    current_station_name: str | None = None
+    next_station: StationBrief | None = None
+    next_station_code: str | None = None
+    next_station_name: str | None = None
+    expected_arrival: datetime | None = None
+    actual_arrival: datetime | None = None
+    platform: str | None = None
+    fetched_at: datetime | None = None
+    source_updated_at: datetime | None = None
     note: str | None = None
     simulated: bool = True
     stops: list[TimetableStopOut]

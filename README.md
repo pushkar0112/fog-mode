@@ -39,6 +39,15 @@ provider-sourced recovery options, and raises deduplicated alerts when the situa
 | `/notifications` | Alert centre with read state |
 | `/settings` | Demo passenger preferences |
 | `/demo` | Scenario lab: A–D, custom delays and stale injection |
+| `/flights` | Flight Mode 3D preview (work in progress / coming soon) |
+
+## Flight Mode roadmap (Work in Progress)
+
+`/flights` presents a minimal, full-screen 3D Coming Soon experience featuring a commercial passenger aircraft flying through a procedural sky and cloud environment (no live flight API, flight schedules, or flight risk scoring are active yet):
+
+- **3D rendering technology:** React Three Fiber (`@react-three/fiber`) and `three` (`MIT` license).
+- **Assets:** 100% procedural Three.js geometry for the aircraft, volumetric-style cloud clusters, and subtle particles—zero external `.glb` or texture downloads required.
+- **Performance & fallbacks:** Lazy-loaded via `next/dynamic(..., { ssr: false })` so Three.js is excluded from the initial bundle and Train Mode pages; progressive quality tiers (`high` / `medium` / `low`), `visibilitychange` frame-loop pausing when the tab is hidden, `prefers-reduced-motion` support, and a static 2D fallback when WebGL is unavailable.
 
 ## Quick start
 
@@ -133,8 +142,8 @@ the `UNKNOWN` verdict.
 ## Scope and limitations
 
 - Single demo passenger, no authentication, no multi-tenancy. This is deliberate and documented.
-- The provider is `MockTrainDataProvider`; the abstraction is ready for a real feed, but none is
-  configured.
+- The provider defaults to `MockTrainDataProvider` (`TRAIN_DATA_PROVIDER=mock`), which requires no API key and makes no external requests.
+- Optional live integration is available via `RailRadarProvider` (`TRAIN_DATA_PROVIDER=railradar` with `RAILRADAR_API_KEY` from <https://railradar.in/docs>). The free tier allows 500 requests/month and 30 requests/minute; Fog Mode caches schedules (24h default) and live status (15m default), tracks `X-RateLimit-*` headers, and retains last-known live observations with their original `source_updated_at` timestamp (falling back to `UNKNOWN` when unavailable or stale, or to clearly labelled `simulated` data only if `RAILRADAR_FALLBACK_TO_MOCK=true`).
 - Alternatives reflect timetable feasibility only. Seat inventory and fares are not modelled, and
   the UI never claims otherwise.
 - Simulation endpoints are disabled when `APP_ENV=production`.

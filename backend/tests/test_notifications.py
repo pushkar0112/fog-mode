@@ -76,7 +76,11 @@ def test_delay_notification_only_fires_on_increase(db):
         select(Journey).where(Journey.user_id == user.id, Journey.name.ilike("%Scenario C%"))
     )
     leg = sorted(journey.legs, key=lambda item: item.sequence)[0]
-    dedupe_key = f"delay:{journey.id}:{leg.train.number}:{leg.service_date.isoformat()}:88:delayed"
+    captured_at = datetime.now(UTC)
+    dedupe_key = (
+        f"delay:{journey.id}:{leg.train.number}:{leg.service_date.isoformat()}:88:delayed:"
+        f"{captured_at.isoformat()}"
+    )
     db.execute(delete(Notification).where(Notification.dedupe_key == dedupe_key))
     db.commit()
     service = NotificationService(db)
@@ -87,7 +91,7 @@ def test_delay_notification_only_fires_on_increase(db):
         old_delay=50,
         new_delay=88,
         status="delayed",
-        captured_at=datetime.now(UTC),
+        captured_at=captured_at,
     )
     no_increase = service.notify_delay_increase(
         user,
@@ -96,7 +100,7 @@ def test_delay_notification_only_fires_on_increase(db):
         old_delay=88,
         new_delay=88,
         status="delayed",
-        captured_at=datetime.now(UTC),
+        captured_at=captured_at,
     )
     assert first is not None
     assert no_increase is None

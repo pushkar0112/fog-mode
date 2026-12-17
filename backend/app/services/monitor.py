@@ -11,12 +11,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import settings
+from app.core.constants import MonitoringState, RiskLevel
 from app.models import (
     AlternativeRecommendation,
     ConnectionAnalysis,
     Journey,
     JourneyLeg,
     Notification,
+    TrainStatusSnapshot,
     User,
 )
 from app.services.alternatives.engine import (
@@ -26,7 +28,11 @@ from app.services.alternatives.engine import (
 )
 from app.services.notifications.service import NotificationService, group_latest_analyses
 from app.services.risk_engine.engine import evaluate_connection, thresholds_from_settings
-from app.services.train_data.service import LegRuntime, TrainDataService
+from app.services.train_data.service import (
+    LegRuntime,
+    TrainDataService,
+    ensure_timetable_train,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -124,6 +130,104 @@ def _jsonable_context(context) -> dict[str, Any]:  # type: ignore[no-untyped-def
     }
 
 
+def _persist_live_snapshots_and_detect_delays(
+    db: Session,
+    journey: Journey,
+    runtimes: list[LegRuntime],
+    *,
+    notify: bool,
+    user: User,
+) -> list[Notification]:
+    """Persist new live snapshots and emit notifications on newly detected delay increases."""
+    notifications: list[Notification] = []
+    notification_service = NotificationService(db) if notify else None
+    for runtime in runtimes:
+        status = runtime.status
+        if (
+            status is None
+            or not status.is_live
+            or status.delay_minutes is None
+            or status.status.value not in {"on_time", "delayed"}
+        ):
+            continue
+        prev_snapshot = db.scalar(
+            select(TrainStatusSnapshot)
+            .where(
+                TrainStatusSnapshot.train_id == runtime.train.id,
+                TrainStatusSnapshot.service_date == runtime.leg.service_date,
+            )
+            .order_by(TrainStatusSnapshot.captured_at.desc())
+            .limit(1)
+        )
+        old_delay = prev_snapshot.delay_minutes if prev_snapshot else 0
+        already_stored = (
+            prev_snapshot is not None and prev_snapshot.captured_at == status.captured_at
+        )
+        if not already_stored:
+            snapshot = TrainStatusSnapshot(
+                train_id=runtime.train.id,
+                service_date=runtime.leg.service_date,
+                captured_at=status.captured_at,
+                delay_minutes=status.delay_minutes,
+                status=status.status.value,
+                confidence=status.confidence,
+                data_source=status.data_source,
+                is_live=True,
+                stale_after_seconds=status.stale_after_seconds,
+                note=status.note,
+                stop_delays=status.stop_delays,
+            )
+            db.add(snapshot)
+            db.flush()
+
+        if (
+            notification_service is not None
+            and status.delay_minutes is not None
+            and status.delay_minutes > old_delay
+        ):
+            notif = notification_service.notify_delay_increase(
+                user,
+                journey,
+                runtime.leg,
+                old_delay=old_delay,
+                new_delay=status.delay_minutes,
+                status=status.status.value,
+                captured_at=status.captured_at,
+            )
+            if notif is not None:
+                notifications.append(notif)
+    return notifications
+
+
+def _update_monitoring_state_after_refresh(
+    journey: Journey,
+    runtimes: list[LegRuntime],
+    analyses: list[ConnectionAnalysis],
+    now: datetime,
+) -> None:
+    """Update monitoring_state and last_monitored_at for monitored journeys."""
+    journey.last_monitored_at = now
+    if journey.monitoring_state not in {
+        MonitoringState.ACTIVE.value,
+        MonitoringState.DISRUPTED.value,
+    }:
+        return
+    if runtimes:
+        last_arrival = max(
+            runtime.estimated_arrival or runtime.scheduled_arrival for runtime in runtimes
+        )
+        if last_arrival < now:
+            journey.monitoring_state = MonitoringState.COMPLETED.value
+            return
+    disrupted = any(runtime.is_cancelled for runtime in runtimes) or any(
+        analysis.risk_level in {RiskLevel.HIGH_RISK.value, RiskLevel.MISSED.value}
+        for analysis in analyses
+    )
+    journey.monitoring_state = (
+        MonitoringState.DISRUPTED.value if disrupted else MonitoringState.ACTIVE.value
+    )
+
+
 def refresh_journey(
     db: Session,
     journey: Journey,
@@ -132,6 +236,7 @@ def refresh_journey(
     now: datetime | None = None,
     notify: bool = True,
     commit: bool = True,
+    data_service: TrainDataService | None = None,
 ) -> RefreshResult:
     """Fetch status and recalculate every connection in a journey.
 
@@ -141,7 +246,7 @@ def refresh_journey(
     """
     now = now or datetime.now(UTC)
     user = user or journey.user
-    data_service = TrainDataService(db)
+    data_service = data_service or TrainDataService(db)
     legs = sorted(journey.legs, key=lambda leg: leg.sequence)
     runtimes = [data_service.status_for_leg(leg, now=now) for leg in legs]
 
@@ -200,9 +305,10 @@ def refresh_journey(
             candidates = result.candidates
             messages[str(analysis.id)] = result.message
             for candidate in candidates:
+                candidate_train = ensure_timetable_train(db, candidate.timetable)
                 alternative = AlternativeRecommendation(
                     analysis_id=analysis.id,
-                    train_id=candidate.timetable.train_id,
+                    train_id=candidate_train.id,
                     from_station_id=from_leg.to_station_id,
                     to_station_id=to_leg.to_station_id,
                     service_date=candidate.timetable.service_date,
@@ -225,6 +331,11 @@ def refresh_journey(
     db.flush()
 
     notifications: list[Notification] = []
+    notifications.extend(
+        _persist_live_snapshots_and_detect_delays(
+            db, journey, runtimes, notify=notify, user=user
+        )
+    )
     if notify:
         notification_service = NotificationService(db)
         notifications.extend(
@@ -233,6 +344,8 @@ def refresh_journey(
             )
         )
         notifications.extend(notification_service.notify_stale_connections(user, journey, analyses))
+
+    _update_monitoring_state_after_refresh(journey, runtimes, analyses, now)
 
     if commit:
         db.commit()

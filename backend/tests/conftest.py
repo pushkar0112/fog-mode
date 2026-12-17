@@ -15,6 +15,8 @@ os.environ["DATABASE_URL"] = os.environ.get(
     "postgresql+psycopg://fogmode:fogmode@localhost:5432/fogmode_test",
 )
 os.environ["RATE_LIMIT_PER_MINUTE"] = "100000"
+os.environ["TRAIN_DATA_PROVIDER"] = "mock"
+os.environ["MONITORING_SCHEDULER_ENABLED"] = "false"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -36,6 +38,27 @@ def prepared_database():
 def client(prepared_database):
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture(autouse=True)
+def reset_railradar_quota_tables(prepared_database):
+    from sqlalchemy import delete
+
+    from app.models import (
+        MonitoringSchedulerState,
+        RailRadarCacheEntry,
+        RailRadarQuotaMonth,
+        RailRadarRequestLog,
+        RateLimitBucket,
+    )
+
+    with SessionLocal() as session:
+        session.execute(delete(RailRadarRequestLog))
+        session.execute(delete(RailRadarQuotaMonth))
+        session.execute(delete(RailRadarCacheEntry))
+        session.execute(delete(MonitoringSchedulerState))
+        session.execute(delete(RateLimitBucket))
+        session.commit()
 
 
 @pytest.fixture()

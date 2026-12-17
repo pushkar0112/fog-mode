@@ -21,7 +21,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.constants import DataSource, JourneyStatus
+from app.core.constants import DataSource, JourneyStatus, MonitoringState, UserRole
 from app.db.session import Base, TimestampMixin, utcnow
 
 
@@ -35,6 +35,11 @@ class User(TimestampMixin, Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
     full_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    role: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=UserRole.PASSENGER.value
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     # Notification channels / preferences (no real email or SMS is sent locally).
@@ -54,6 +59,13 @@ class User(TimestampMixin, Base):
     )
     notifications: Mapped[list[Notification]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
+    )
+    refresh_tokens: Mapped[list[RefreshToken]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        CheckConstraint("role IN ('passenger','admin')", name="valid_role"),
     )
 
 
@@ -154,6 +166,12 @@ class Journey(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default=JourneyStatus.ACTIVE.value
     )
+    monitoring_state: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=MonitoringState.NOT_MONITORED.value
+    )
+    last_monitored_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     user: Mapped[User] = relationship(back_populates="journeys")
@@ -169,7 +187,12 @@ class Journey(TimestampMixin, Base):
 
     __table_args__ = (
         CheckConstraint("status IN ('active','completed','cancelled')", name="valid_status"),
+        CheckConstraint(
+            "monitoring_state IN ('not_monitored','active','paused','completed','disrupted')",
+            name="valid_monitoring_state",
+        ),
         Index("ix_journeys_user_status", "user_id", "status"),
+        Index("ix_journeys_monitoring_state", "status", "monitoring_state"),
         Index("ix_journeys_travel_date", "travel_date"),
     )
 
@@ -381,4 +404,126 @@ class Notification(Base):
         ),
         Index("ix_notifications_user_read", "user_id", "read_at"),
         Index("ix_notifications_user_created", "user_id", "created_at"),
+    )
+
+
+class RailRadarQuotaMonth(TimestampMixin, Base):
+    __tablename__ = "railradar_quota_months"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    year: Mapped[int] = mapped_column(Integer, nullable=False)
+    month: Mapped[int] = mapped_column(Integer, nullable=False)
+    monthly_limit: Mapped[int] = mapped_column(Integer, nullable=False, default=500)
+    requests_used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    schedule_requests: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    live_requests: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    other_requests: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    failed_requests: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    header_monthly_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    header_monthly_remaining: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_request_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    request_logs: Mapped[list[RailRadarRequestLog]] = relationship(
+        back_populates="quota_month", cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        UniqueConstraint("year", "month", name="uq_railradar_quota_months_year_month"),
+        CheckConstraint("month >= 1 AND month <= 12", name="valid_month"),
+        CheckConstraint("requests_used >= 0", name="requests_used_non_negative"),
+    )
+
+
+class RailRadarRequestLog(Base):
+    __tablename__ = "railradar_request_logs"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    quota_month_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("railradar_quota_months.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    category: Mapped[str] = mapped_column(String(20), nullable=False, default="other")
+    endpoint: Mapped[str] = mapped_column(String(255), nullable=False)
+    status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    succeeded: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+
+    quota_month: Mapped[RailRadarQuotaMonth] = relationship(back_populates="request_logs")
+
+    __table_args__ = (
+        CheckConstraint(
+            "category IN ('schedule','live','lookup','other')",
+            name="valid_category",
+        ),
+    )
+
+
+class MonitoringSchedulerState(Base):
+    __tablename__ = "monitoring_scheduler_state"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default="default")
+    is_running: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    worker_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_cycle_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_cycle_completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    next_cycle_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_eligible_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_checked_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_skipped_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_stopped_quota: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class RailRadarCacheEntry(Base):
+    __tablename__ = "railradar_cache_entries"
+
+    cache_key: Mapped[str] = mapped_column(String(160), primary_key=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    cached_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
+
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    family_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    replaced_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    user: Mapped[User] = relationship(back_populates="refresh_tokens")
+
+
+class RateLimitBucket(Base):
+    __tablename__ = "rate_limit_buckets"
+
+    bucket_key: Mapped[str] = mapped_column(String(160), primary_key=True)
+    hits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
     )

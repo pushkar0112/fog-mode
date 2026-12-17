@@ -18,7 +18,24 @@ class JourneyLegCreate(BaseModel):
     @field_validator("train_number", "from_station_code", "to_station_code")
     @classmethod
     def uppercase(cls, value: str) -> str:
-        return value.strip().upper()
+        cleaned = value.strip().upper()
+        if len(cleaned) < 2:
+            raise ValueError("value must contain at least 2 non-space characters")
+        return cleaned
+
+
+def _validate_leg_sequence(legs: list[JourneyLegCreate]) -> None:
+    for leg in legs:
+        if leg.from_station_code == leg.to_station_code:
+            raise ValueError("A leg's origin and destination must differ.")
+    for previous, current in zip(legs, legs[1:], strict=False):
+        if previous.to_station_code != current.from_station_code:
+            raise ValueError(
+                f"Legs must connect: {previous.to_station_code} does not match "
+                f"{current.from_station_code}."
+            )
+        if previous.train_number == current.train_number:
+            raise ValueError("Consecutive legs cannot use the same train.")
 
 
 class JourneyCreate(BaseModel):
@@ -27,21 +44,19 @@ class JourneyCreate(BaseModel):
     legs: list[JourneyLegCreate] = Field(min_length=1, max_length=4)
     notes: str | None = Field(default=None, max_length=1000)
 
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("name must contain at least 2 non-space characters")
+        return cleaned
+
     @model_validator(mode="after")
     def validate_legs(self) -> JourneyCreate:
         if not self.legs:
             raise ValueError("At least one leg is required.")
-        for leg in self.legs:
-            if leg.from_station_code == leg.to_station_code:
-                raise ValueError("A leg's origin and destination must differ.")
-        for previous, current in zip(self.legs, self.legs[1:], strict=False):
-            if previous.to_station_code != current.from_station_code:
-                raise ValueError(
-                    f"Legs must connect: {previous.to_station_code} does not match "
-                    f"{current.from_station_code}."
-                )
-            if previous.train_number == current.train_number:
-                raise ValueError("Consecutive legs cannot use the same train.")
+        _validate_leg_sequence(self.legs)
         return self
 
 
@@ -52,12 +67,28 @@ class JourneyUpdate(BaseModel):
     notes: str | None = Field(default=None, max_length=1000)
     legs: list[JourneyLegCreate] | None = Field(default=None, min_length=1, max_length=4)
 
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("name must contain at least 2 non-space characters")
+        return cleaned
+
     @field_validator("status")
     @classmethod
     def validate_status(cls, value: str | None) -> str | None:
         if value is not None and value not in {"active", "completed", "cancelled"}:
             raise ValueError("status must be active, completed, or cancelled")
         return value
+
+    @model_validator(mode="after")
+    def validate_legs(self) -> JourneyUpdate:
+        if self.legs is not None:
+            _validate_leg_sequence(self.legs)
+        return self
 
 
 class JourneyLegOut(BaseModel):
@@ -78,6 +109,15 @@ class JourneyLegOut(BaseModel):
     data_source: str
     is_live: bool
     data_captured_at: datetime | None = None
+    source_updated_at: datetime | None = None
+    fetched_at: datetime | None = None
+    current_station_code: str | None = None
+    current_station_name: str | None = None
+    next_station_code: str | None = None
+    next_station_name: str | None = None
+    provider_expected_arrival: datetime | None = None
+    provider_actual_arrival: datetime | None = None
+    next_platform: str | None = None
     confidence: float | None = None
     freshness_seconds: float | None = None
     is_stale: bool = False
@@ -89,6 +129,8 @@ class JourneySummaryOut(BaseModel):
     name: str
     travel_date: date
     status: str
+    monitoring_state: str = "not_monitored"
+    last_monitored_at: datetime | None = None
     created_at: datetime
     updated_at: datetime | None = None
     leg_count: int
@@ -96,7 +138,7 @@ class JourneySummaryOut(BaseModel):
     route_label: str
     departure_time: datetime | None = None
     arrival_time: datetime | None = None
-    delay_minutes: int
+    delay_minutes: int | None = None
     worst_risk: str
     worst_risk_score: int
     worst_risk_label: str

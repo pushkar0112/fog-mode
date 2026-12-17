@@ -32,6 +32,9 @@ class TimetableStop:
     platform: str | None
     day_offset: int
     distance_km: float | None
+    arrival_day_offset: int | None = None
+    departure_day_offset: int | None = None
+    is_halt: bool = True
 
 
 @dataclass(frozen=True)
@@ -57,15 +60,27 @@ class RunningStatus:
     train_number: str
     service_date: date
     status: TrainStatus
-    delay_minutes: int
+    delay_minutes: int | None
     captured_at: datetime
     confidence: float
     data_source: str
     is_live: bool
     stale_after_seconds: int
     current_station_code: str | None = None
+    current_station_name: str | None = None
+    next_station_code: str | None = None
+    next_station_name: str | None = None
     note: str | None = None
     stop_delays: dict[str, int] = field(default_factory=dict)
+    fetched_at: datetime | None = None
+    source_updated_at: datetime | None = None
+    provider_trace_id: str | None = None
+    expected_arrival: datetime | None = None
+    actual_arrival: datetime | None = None
+    platform: str | None = None
+    stop_platforms: dict[str, str] = field(default_factory=dict)
+    stop_expected_arrivals: dict[str, datetime] = field(default_factory=dict)
+    stop_actual_arrivals: dict[str, datetime] = field(default_factory=dict)
 
     def freshness_seconds(self, now: datetime) -> float:
         return max(0.0, (now - self.captured_at).total_seconds())
@@ -74,7 +89,8 @@ class RunningStatus:
         return self.freshness_seconds(now) > self.stale_after_seconds
 
     def delay_for_station(self, station_code: str) -> int:
-        return int(self.stop_delays.get(station_code.upper(), self.delay_minutes))
+        default = int(self.delay_minutes) if self.delay_minutes is not None else 0
+        return int(self.stop_delays.get(station_code.upper(), default))
 
 
 @dataclass(frozen=True)

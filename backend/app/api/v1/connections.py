@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter
 
 from app.api.deps import CurrentUser, DbSession
-from app.api.serializers import analysis_out
+from app.api.serializers import analysis_out, journey_summary
 from app.core.constants import RiskLevel
 from app.core.errors import NotFoundError
 from app.models import Journey
@@ -110,26 +110,59 @@ def analyze_connection(payload: AnalyzeConnectionRequest) -> dict:
 def journey_risk(db: DbSession, user: CurrentUser, journey_id: UUID) -> dict:
     journey = _owned_journey(db, user, journey_id)
     analyses = _analyses(db, journey)
-    risk_levels = {analysis.risk_level for analysis in analyses}
-    worst = RiskLevel.SAFE.value
-    worst_score = 0
-    for analysis in analyses:
-        from app.core.constants import RISK_SEVERITY
+    summary = None
+    if analyses:
+        risk_levels = {analysis.risk_level for analysis in analyses}
+        worst = RiskLevel.SAFE.value
+        worst_score = 0
+        for analysis in analyses:
+            from app.core.constants import RISK_SEVERITY
 
-        if RISK_SEVERITY.get(analysis.risk_level, 0) > RISK_SEVERITY.get(worst, 0):
-            worst = analysis.risk_level
-            worst_score = analysis.risk_score
-
-    if not analyses:
-        recommendation = "This journey has no transfer points, so there is no connection risk."
-    elif all(level == RiskLevel.SAFE.value for level in risk_levels):
-        recommendation = "All connections are currently feasible. Recheck status before arrival."
+            if RISK_SEVERITY.get(analysis.risk_level, 0) > RISK_SEVERITY.get(worst, 0):
+                worst = analysis.risk_level
+                worst_score = analysis.risk_score
+        if all(level == RiskLevel.SAFE.value for level in risk_levels):
+            recommendation = (
+                "All connections are currently feasible. Recheck status before arrival."
+            )
+        else:
+            first_risky = next(
+                (analysis for analysis in analyses if analysis.risk_level != RiskLevel.SAFE.value),
+                analyses[0],
+            )
+            recommendation = first_risky.recommended_action
+        live_flags = [
+            bool((analysis.inputs or {}).get("is_live", False)) for analysis in analyses
+        ]
+        sources = {
+            str((analysis.inputs or {}).get("data_source", "simulated"))
+            for analysis in analyses
+        }
+        data_source = next(iter(sources)) if len(sources) == 1 else "mixed"
+        is_live = all(live_flags)
+        simulated = all(not flag for flag in live_flags)
     else:
-        first_risky = next(
-            (analysis for analysis in analyses if analysis.risk_level != RiskLevel.SAFE.value),
-            analyses[0],
-        )
-        recommendation = first_risky.recommended_action
+        summary = journey_summary(db, journey, analyses=[], now=datetime.now(UTC))
+        worst = summary["worst_risk"]
+        worst_score = summary["worst_risk_score"]
+        leg_data = summary["legs"]
+        leg_sources = {leg["data_source"] for leg in leg_data}
+        data_source = next(iter(leg_sources)) if len(leg_sources) == 1 else "mixed"
+        is_live = bool(leg_data) and all(leg["is_live"] for leg in leg_data)
+        simulated = bool(leg_data) and all(not leg["is_live"] for leg in leg_data)
+        if worst == RiskLevel.UNKNOWN.value:
+            recommendation = (
+                "Train status is unavailable or unverified, so this journey cannot be "
+                "confirmed as safe. Refresh when provider data is available."
+            )
+        elif worst == RiskLevel.SAFE.value and len(journey.legs) <= 1:
+            recommendation = (
+                "This journey has no transfer points, and its single train status is known."
+            )
+        else:
+            recommendation = (
+                "This journey has no analyzed transfers yet. Refresh to evaluate connection risk."
+            )
 
     return {
         "journey_id": journey.id,
@@ -138,9 +171,9 @@ def journey_risk(db: DbSession, user: CurrentUser, journey_id: UUID) -> dict:
         "generated_at": analyses[0].created_at if analyses else datetime.now(UTC),
         "worst_risk": worst,
         "worst_risk_score": worst_score,
-        "data_source": "simulated",
-        "is_live": False,
-        "simulated": True,
+        "data_source": data_source,
+        "is_live": is_live,
+        "simulated": simulated,
         "connections": [analysis_out(analysis) for analysis in analyses],
         "overall_recommendation": recommendation,
     }
@@ -161,17 +194,33 @@ def journey_alternatives(db: DbSession, user: CurrentUser, journey_id: UUID) -> 
             "No high-risk or missed connections right now. Alternatives are only generated "
             "when a connection is at risk."
         )
-    elif not alternatives_found:
-        message = (
-            "No feasible simulated alternative was found for the at-risk connection. "
-            "Fog Mode does not invent availability when the provider has no suitable service."
-        )
     else:
-        count = sum(len(analysis.alternatives) for analysis in risky)
-        message = (
-            f"{count} feasible alternative service(s) found from simulated timetables. "
-            "Confirm before changing your booking."
+        live_flags = [
+            bool((analysis.inputs or {}).get("is_live", False))
+            for analysis in risky
+            for _ in analysis.alternatives
+        ] or [
+            bool((analysis.inputs or {}).get("is_live", False)) for analysis in risky
+        ]
+        source_phrase = (
+            "live provider timetables"
+            if all(live_flags)
+            else "simulated timetables"
+            if all(not flag for flag in live_flags)
+            else "provider timetables"
         )
+        if not alternatives_found:
+            message = (
+                "No feasible alternative was found for the at-risk connection. "
+                "Fog Mode does not invent availability when the provider has no suitable "
+                f"service in the {source_phrase}."
+            )
+        else:
+            count = sum(len(analysis.alternatives) for analysis in risky)
+            message = (
+                f"{count} feasible alternative service(s) found from {source_phrase}. "
+                "Confirm before changing your booking."
+            )
 
     return {
         "journey_id": journey.id,

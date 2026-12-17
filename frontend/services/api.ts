@@ -19,6 +19,30 @@ import type {
 } from "@/types/api";
 
 export const api = {
+  me: () =>
+    request<{ id: string; email: string; full_name: string; role: string; is_demo: boolean }>(
+      "/auth/me",
+    ),
+  login: (payload: { email: string; password: string }) =>
+    request<{
+      user: { id: string; email: string; full_name: string; role: string; is_demo: boolean };
+      access_token: string;
+      expires_in: number;
+    }>("/auth/login", { method: "POST", body: JSON.stringify(payload) }),
+  register: (payload: { email: string; full_name: string; password: string }) =>
+    request<{
+      user: { id: string; email: string; full_name: string; role: string; is_demo: boolean };
+      access_token: string;
+      expires_in: number;
+    }>("/auth/register", { method: "POST", body: JSON.stringify(payload) }),
+  refreshSession: () =>
+    request<{
+      user: { id: string; email: string; full_name: string; role: string; is_demo: boolean };
+      access_token: string;
+      expires_in: number;
+    }>("/auth/refresh", { method: "POST" }),
+  logout: () => request<{ status: string }>("/auth/logout", { method: "POST" }),
+
   dashboard: () => request<DashboardSummary>("/dashboard/summary"),
 
   journeys: (params: { status?: string; limit?: number } = {}) =>
@@ -69,6 +93,14 @@ export const api = {
     request<NotificationList>("/notifications/read-all", { method: "PATCH" }),
 
   settings: () => request<UserSettings>("/settings"),
+  activateMonitoring: (journeyId: string) =>
+    request<JourneyDetail>(`/journeys/${journeyId}/monitoring/activate`, { method: "POST" }),
+  pauseMonitoring: (journeyId: string) =>
+    request<JourneyDetail>(`/journeys/${journeyId}/monitoring/pause`, { method: "POST" }),
+  resumeMonitoring: (journeyId: string) =>
+    request<JourneyDetail>(`/journeys/${journeyId}/monitoring/resume`, { method: "POST" }),
+  stopMonitoring: (journeyId: string) =>
+    request<JourneyDetail>(`/journeys/${journeyId}/monitoring/stop`, { method: "POST" }),
   updateSettings: (payload: Partial<UserSettings>) =>
     request<UserSettings>("/settings", {
       method: "PUT",

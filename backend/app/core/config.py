@@ -32,10 +32,35 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     rate_limit_per_minute: int = 240
+    auth_rate_limit_per_minute: int = 20
+
+    # Authentication & JWT settings.
+    auth_secret_key: str = ""
+    auth_access_token_minutes: int = 15
+    auth_refresh_token_days: int = 7
+    auth_allow_demo_fallback: bool = True
+    auth_cookie_secure: bool = False
 
     train_data_provider: str = "mock"
     train_data_api_key: str | None = None
     train_data_api_base_url: str | None = None
+
+    # RailRadar live provider configuration (optional; unused in mock mode).
+    railradar_api_key: str | None = None
+    railradar_base_url: str = "https://api.railradar.in"
+    railradar_timeout_seconds: float = 10.0
+    railradar_schedule_cache_ttl_seconds: int = 86400
+    railradar_poll_interval_seconds: int = 900
+    railradar_monthly_request_limit: int = 500
+    railradar_minute_request_limit: int = 30
+    railradar_emergency_reserve: int = 25
+    railradar_fallback_to_mock: bool = False
+
+    # Automatic background journey monitoring scheduler
+    monitoring_scheduler_enabled: bool = True
+    monitoring_cycle_interval_seconds: int = 300
+    monitoring_far_interchange_hours: float = 6.0
+    monitoring_far_poll_interval_seconds: int = 3600
 
     # Risk engine thresholds (minutes / seconds). See docs/RISK_ENGINE.md.
     risk_caution_buffer_minutes: float = 20.0
@@ -61,6 +86,24 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.app_env.lower() in {"development", "test", "local"}
+
+    def validate_runtime(self) -> None:
+        env = self.app_env.lower()
+        if env not in {"development", "test", "local", "staging", "production"}:
+            raise RuntimeError(f"Unsupported APP_ENV={self.app_env!r}.")
+        if env == "production":
+            if len((self.auth_secret_key or "").strip()) < 32:
+                raise RuntimeError(
+                    "AUTH_SECRET_KEY must be at least 32 characters when APP_ENV=production."
+                )
+            if not self.auth_cookie_secure:
+                raise RuntimeError("AUTH_COOKIE_SECURE must be true when APP_ENV=production.")
+            if self.auth_allow_demo_fallback:
+                raise RuntimeError(
+                    "AUTH_ALLOW_DEMO_FALLBACK must be false when APP_ENV=production."
+                )
+            if "*" in self.cors_origin_list:
+                raise RuntimeError("CORS_ORIGINS must not contain '*' in production.")
 
     @property
     def risk_thresholds(self) -> dict[str, float | int]:

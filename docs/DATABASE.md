@@ -58,8 +58,9 @@ from these offsets in the station's timezone, so no per-date timetable rows are 
 
 ### `journeys` and `journey_legs`
 
-A journey belongs to a user and has a `travel_date`, status (`active`, `completed`, `cancelled`)
-and optional notes.
+A journey belongs to a user and has a `travel_date`, status (`active`, `completed`, `cancelled`),
+`monitoring_state` (`not_monitored`, `active`, `paused`, `completed`, `disrupted`),
+`last_monitored_at`, and optional notes.
 
 Legs are concrete and dated: each points at a train, from/to stations, `service_date`, and
 timezone-aware `scheduled_departure`/`scheduled_arrival`. The check constraint

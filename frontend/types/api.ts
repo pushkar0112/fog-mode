@@ -52,6 +52,15 @@ export interface JourneyLeg {
   data_source: string;
   is_live: boolean;
   data_captured_at: string | null;
+  source_updated_at?: string | null;
+  fetched_at?: string | null;
+  current_station_code?: string | null;
+  current_station_name?: string | null;
+  next_station_code?: string | null;
+  next_station_name?: string | null;
+  provider_expected_arrival?: string | null;
+  provider_actual_arrival?: string | null;
+  next_platform?: string | null;
   confidence: number | null;
   freshness_seconds: number | null;
   is_stale: boolean;
@@ -146,11 +155,20 @@ export interface ConnectionAnalysis {
   alternatives: Alternative[];
 }
 
+export type MonitoringState =
+  | "not_monitored"
+  | "active"
+  | "paused"
+  | "completed"
+  | "disrupted";
+
 export interface JourneySummary {
   id: string;
   name: string;
   travel_date: string;
   status: JourneyStatus;
+  monitoring_state?: MonitoringState;
+  last_monitored_at?: string | null;
   created_at: string;
   updated_at: string | null;
   leg_count: number;
@@ -158,7 +176,7 @@ export interface JourneySummary {
   route_label: string;
   departure_time: string | null;
   arrival_time: string | null;
-  delay_minutes: number;
+  delay_minutes: number | null;
   worst_risk: RiskLevel;
   worst_risk_score: number;
   worst_risk_label: string;
@@ -292,7 +310,7 @@ export interface TimetableStop {
   scheduled_departure: string | null;
   estimated_arrival: string | null;
   estimated_departure: string | null;
-  delay_minutes: number;
+  delay_minutes: number | null;
   platform: string | null;
   day_offset: number;
   distance_km: number | null;
@@ -311,6 +329,16 @@ export interface TrainStatus {
   is_stale: boolean;
   stale_after_seconds: number | null;
   current_station: StationBrief | null;
+  current_station_code: string | null;
+  current_station_name: string | null;
+  next_station: StationBrief | null;
+  next_station_code: string | null;
+  next_station_name: string | null;
+  expected_arrival: string | null;
+  actual_arrival: string | null;
+  platform: string | null;
+  fetched_at: string | null;
+  source_updated_at: string | null;
   note: string | null;
   simulated: boolean;
   stops: TimetableStop[];

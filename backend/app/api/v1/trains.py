@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import DbSession
@@ -17,6 +17,7 @@ from app.schemas.train import (
     TimetableStopOut,
     TrainDetailOut,
     TrainListOut,
+    TrainOut,
     TrainStatusOut,
     TrainSummaryOut,
 )
@@ -61,24 +62,35 @@ def _next_service_date(db, train: Train, preferred: date | None = None) -> date:
 
 
 def _stop_dicts(timetable, *, status=None) -> list[dict]:
+    known_status = bool(
+        status is not None
+        and status.status.value in {"on_time", "delayed"}
+        and status.delay_minutes is not None
+    )
     stops = []
     for stop in timetable.stops:
-        delay = (
-            status.delay_for_station(stop.station.code)
-            if status is not None and status.status.value not in {"cancelled", "unknown"}
-            else 0
-        )
-        estimated_arrival = (
-            stop.scheduled_arrival + timedelta(minutes=delay) if stop.scheduled_arrival else None
-        )
-        estimated_departure = (
-            stop.scheduled_departure + timedelta(minutes=delay)
-            if stop.scheduled_departure
-            else None
-        )
-        if status is not None and status.status.value in {"cancelled", "unknown"}:
-            estimated_arrival = None
-            estimated_departure = None
+        code = stop.station.code
+        delay: int | None = None
+        estimated_arrival: datetime | None = None
+        estimated_departure: datetime | None = None
+        if known_status and status is not None:
+            delay = status.delay_for_station(code)
+            if status.is_live:
+                # Only show provider-supplied expected/actual arrivals for live data.
+                estimated_arrival = status.stop_actual_arrivals.get(
+                    code
+                ) or status.stop_expected_arrivals.get(code)
+            else:
+                estimated_arrival = (
+                    stop.scheduled_arrival + timedelta(minutes=delay)
+                    if stop.scheduled_arrival
+                    else None
+                )
+            estimated_departure = (
+                stop.scheduled_departure + timedelta(minutes=delay)
+                if stop.scheduled_departure
+                else None
+            )
         stops.append(
             {
                 "station": {
@@ -106,29 +118,34 @@ def list_trains(
     db: DbSession,
     q: str = Query(default="", max_length=100),
     limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
 ) -> dict:
-    query = (
-        select(Train)
-        .options(
-            selectinload(Train.source_station),
-            selectinload(Train.destination_station),
-        )
-        .order_by(Train.number)
-        .limit(limit)
-    )
+    filters = []
     if q.strip():
         pattern = f"%{q.strip()}%"
-        query = query.where(
+        filters.append(
             or_(
                 Train.number.ilike(pattern),
                 Train.name.ilike(pattern),
                 Train.operator.ilike(pattern),
             )
         )
+    total = db.scalar(select(func.count()).select_from(Train).where(*filters)) or 0
+    query = (
+        select(Train)
+        .where(*filters)
+        .options(
+            selectinload(Train.source_station),
+            selectinload(Train.destination_station),
+        )
+        .order_by(Train.number)
+        .offset(offset)
+        .limit(limit)
+    )
     trains = db.scalars(query).all()
     return {
-        "items": [TrainSummaryOut.model_validate(train_summary(train)) for train in trains],
-        "total": len(trains),
+        "items": [TrainOut.model_validate(train_summary(train)) for train in trains],
+        "total": total,
     }
 
 
@@ -262,41 +279,80 @@ def train_status(db: DbSession, train_id: str, service_date: date | None = None)
     now = datetime.now(tz=ZoneInfo("UTC"))
     freshness = status.freshness_seconds(now) if status else None
     stops = _stop_dicts(timetable, status=status)
+    is_live = status.is_live if status else False
+    known_status = bool(
+        status is not None
+        and status.status.value in {"on_time", "delayed"}
+        and status.delay_minutes is not None
+    )
     current_station = None
+    current_name = status.current_station_name if status else None
     if status and status.current_station_code:
         current = timetable.stop_for(status.current_station_code)
         if current:
+            current_name = current.station.name
             current_station = StationBrief(
                 code=current.station.code,
                 name=current.station.name,
                 city=current.station.city,
             )
+    next_station = None
+    next_name = status.next_station_name if status else None
+    if status and status.next_station_code:
+        upcoming = timetable.stop_for(status.next_station_code)
+        if upcoming:
+            next_name = upcoming.station.name
+            next_station = StationBrief(
+                code=upcoming.station.code,
+                name=upcoming.station.name,
+                city=upcoming.station.city,
+            )
     return {
         "train": TrainSummaryOut.model_validate(train_summary(train)),
         "service_date": service_date,
         "status": status.status.value if status else "unknown",
-        "delay_minutes": status.delay_minutes if status else None,
+        "delay_minutes": (
+            status.delay_minutes if known_status and status is not None else None
+        ),
         "captured_at": status.captured_at if status else None,
-        "data_source": status.data_source if status else "simulated",
-        "is_live": status.is_live if status else False,
+        "data_source": (
+            status.data_source
+            if status
+            else (
+                "simulated"
+                if data_service.provider.data_source == "simulated"
+                else "unavailable"
+            )
+        ),
+        "is_live": is_live,
         "confidence": status.confidence if status else None,
         "freshness_seconds": round(freshness, 1) if freshness is not None else None,
         "is_stale": status.is_stale(now) if status else True,
         "stale_after_seconds": status.stale_after_seconds if status else None,
         "current_station": current_station,
+        "current_station_code": status.current_station_code if status else None,
+        "current_station_name": current_name,
+        "next_station": next_station,
+        "next_station_code": status.next_station_code if status else None,
+        "next_station_name": next_name,
+        "expected_arrival": status.expected_arrival if status else None,
+        "actual_arrival": status.actual_arrival if status else None,
+        "platform": status.platform if status else None,
+        "fetched_at": status.fetched_at if status else None,
+        "source_updated_at": status.source_updated_at if status else None,
         "note": status.note if status else "Train data unavailable.",
-        "simulated": not (status.is_live if status else False),
+        "simulated": not is_live,
         "stops": [TimetableStopOut.model_validate(stop) for stop in stops],
         "data_quality": {
             "source": status.data_source if status else "unavailable",
-            "is_live": status.is_live if status else False,
+            "is_live": is_live,
             "confidence": status.confidence if status else None,
             "freshness_seconds": round(freshness, 1) if freshness is not None else None,
             "is_stale": status.is_stale(now) if status else True,
-            "simulated": not (status.is_live if status else False),
+            "simulated": not is_live,
             "note": (
                 "Simulated demonstration status. Not live railway data."
-                if not (status.is_live if status else False)
+                if not is_live
                 else "Live provider status."
             ),
         },

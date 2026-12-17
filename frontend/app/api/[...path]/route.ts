@@ -27,6 +27,12 @@ async function proxy(request: Request, context: RouteContext): Promise<Response>
   if (contentType) headers.set("content-type", contentType);
   const requestId = request.headers.get("x-request-id");
   if (requestId) headers.set("x-request-id", requestId);
+  const cookie = request.headers.get("cookie");
+  if (cookie) headers.set("cookie", cookie);
+  const csrfToken = request.headers.get("x-csrf-token");
+  if (csrfToken) headers.set("x-csrf-token", csrfToken);
+  const authorization = request.headers.get("authorization");
+  if (authorization) headers.set("authorization", authorization);
 
   const hasBody = !["GET", "HEAD"].includes(request.method);
   const body = hasBody ? await request.arrayBuffer() : undefined;
@@ -44,6 +50,15 @@ async function proxy(request: Request, context: RouteContext): Promise<Response>
     for (const name of ["content-type", "x-request-id", "retry-after"]) {
       const value = upstream.headers.get(name);
       if (value) responseHeaders.set(name, value);
+    }
+    const getSetCookie = (upstream.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
+    if (typeof getSetCookie === "function") {
+      for (const sc of getSetCookie.call(upstream.headers)) {
+        responseHeaders.append("set-cookie", sc);
+      }
+    } else {
+      const sc = upstream.headers.get("set-cookie");
+      if (sc) responseHeaders.set("set-cookie", sc);
     }
 
     if (request.method === "HEAD" || upstream.status === 204) {

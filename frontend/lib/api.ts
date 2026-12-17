@@ -53,8 +53,22 @@ function messageFromBody(body: unknown, fallback: string): ApiErrorBody | null {
   return null;
 }
 
+function readCsrfCookie(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith("fogmode_csrf_token="));
+  return match ? decodeURIComponent(match.slice("fogmode_csrf_token=".length)) : null;
+}
+
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const url = `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
+  const method = (init.method ?? "GET").toUpperCase();
+  const csrf =
+    method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE"
+      ? readCsrfCookie()
+      : null;
   let response: Response;
   try {
     response = await fetch(url, {
@@ -62,6 +76,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
       headers: {
         Accept: "application/json",
         ...(init.body ? { "Content-Type": "application/json" } : {}),
+        ...(csrf ? { "X-CSRF-Token": csrf } : {}),
         ...init.headers,
       },
       cache: "no-store",

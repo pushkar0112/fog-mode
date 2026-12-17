@@ -19,6 +19,7 @@ import { api } from "@/services/api";
 import type { TrainOption } from "@/types/api";
 import { cn } from "@/lib/cn";
 import { addDaysISO, formatDuration, formatSignedMinutes, formatTime } from "@/lib/format";
+import { isConnectionImpossible } from "@/lib/train";
 import { useToast } from "@/components/ui/toast";
 import { SectionHeading } from "@/components/ui/card";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -47,6 +48,7 @@ export default function PlannerPage() {
   const [preferred, setPreferred] = useState<{ first?: string; second?: string }>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const today = addDaysISO(0);
 
   const stations = stationData?.items ?? [];
   const stationName = (code: string) => stations.find((s) => s.code === code)?.name ?? code;
@@ -73,17 +75,17 @@ export default function PlannerPage() {
 
   const leg2Items = leg2.data?.items ?? [];
   const feasibleSecond = first
-    ? leg2Items.filter((item) => new Date(item.departure) >= new Date(first.arrival))
-    : leg2Items;
-  const secondPool = feasibleSecond.length ? feasibleSecond : leg2Items;
+    ? leg2Items.filter((item) => !isConnectionImpossible(item, first))
+    : [];
   const preferredSecond = preferred.second
-    ? secondPool.find((item) => item.train_number === preferred.second)
+    ? feasibleSecond.find((item) => item.train_number === preferred.second)
     : null;
+  const chosenSecond = leg2Items.find((item) => choiceKey(item) === leg2Choice) ?? null;
   const second =
-    leg2Items.find((item) => choiceKey(item) === leg2Choice) ??
-    preferredSecond ??
-    secondPool[0] ??
-    null;
+    chosenSecond && (!first || !isConnectionImpossible(chosenSecond, first))
+      ? chosenSecond
+      : preferredSecond ?? feasibleSecond[0] ?? null;
+  const noFeasibleConnection = Boolean(first && leg2.data && !feasibleSecond.length);
 
   const transferMinutes = useMemo(() => {
     if (!first || !second) return null;
@@ -140,12 +142,24 @@ export default function PlannerPage() {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
+    if (!date || date < today) {
+      setError("Choose today or a future travel date.");
+      return;
+    }
     if (!leg1From || !leg1To) {
       setError("Choose an origin and destination.");
       return;
     }
+    if (leg1From === leg1To) {
+      setError("Origin and destination must be different stations.");
+      return;
+    }
     if (mode === "connection" && (!leg1To || !leg2To)) {
       setError("Choose an interchange and final destination.");
+      return;
+    }
+    if (mode === "connection" && (leg1To === leg2To || leg1From === leg2To)) {
+      setError("The final destination must differ from the origin and interchange.");
       return;
     }
     if (!first) {
@@ -153,7 +167,11 @@ export default function PlannerPage() {
       return;
     }
     if (mode === "connection" && !second) {
-      setError("Select the connecting train.");
+      setError(
+        noFeasibleConnection
+          ? "No connecting train departs after the first train arrives. Choose another first train or travel date."
+          : "Select the connecting train.",
+      );
       return;
     }
     if (!name.trim() || name.trim().length < 2) {
@@ -239,8 +257,8 @@ export default function PlannerPage() {
       <form onSubmit={submit} className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
         <div className="space-y-5">
           <section className="rounded-[1.35rem] border border-ink-900/[0.08] bg-white/90 p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
                 <StepDot number={1} active />
                 <div>
                   <h2 className="text-sm font-semibold text-ink-900">Route & date</h2>
@@ -279,6 +297,7 @@ export default function PlannerPage() {
                   id="travel-date"
                   type="date"
                   value={date}
+                  min={today}
                   onChange={(event) => {
                     setDate(event.target.value);
                     setLeg1Choice(null);
@@ -377,9 +396,9 @@ export default function PlannerPage() {
           </section>
 
           <section className="rounded-[1.35rem] border border-ink-900/[0.08] bg-white/90 p-5 sm:p-6">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <StepDot number={2} active={Boolean(leg1From && leg1To)} />
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-ink-900">
                   {mode === "connection" ? "First leg" : "Train"}
                 </h2>
@@ -394,23 +413,29 @@ export default function PlannerPage() {
               ) : null}
             </div>
 
+            {leg1.error ? (
+              <p role="alert" className="mt-4 rounded-xl border border-[#f4bfcd] bg-[#fdeaef] px-3 py-2 text-[11px] text-[#a11d3c]">
+                Services could not be loaded. Confirm the backend is running and the route is valid.
+              </p>
+            ) : null}
             <TrainOptions
               options={leg1.data?.items ?? []}
               loading={leg1.isLoading}
               selected={first ? choiceKey(first) : null}
               onSelect={(key) => {
                 setLeg1Choice(key);
+                setLeg2Choice(null);
                 setPreferred((current) => ({ ...current, first: undefined }));
               }}
-              emptyMessage="No simulated service runs this route on the selected date."
+              emptyMessage="No service runs this route on the selected date."
             />
           </section>
 
           {mode === "connection" ? (
             <section className="rounded-[1.35rem] border border-ink-900/[0.08] bg-white/90 p-5 sm:p-6">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <StepDot number={3} active={Boolean(leg1To && leg2To)} />
-                <div>
+                <div className="min-w-0">
                   <h2 className="text-sm font-semibold text-ink-900">Connecting leg</h2>
                   <p className="text-[11px] text-ink-400">
                     {leg1To} → {leg2To} · {date}
@@ -432,15 +457,30 @@ export default function PlannerPage() {
                 ) : null}
               </div>
 
+              {noFeasibleConnection ? (
+                <div
+                  role="alert"
+                  className="mt-4 flex items-start gap-2 rounded-xl border border-[#f0d69b] bg-amber-mist/70 px-3 py-2.5 text-[11px] leading-relaxed text-amber-ink"
+                >
+                  <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  No connecting train departs after {first?.train_number} arrives at{" "}
+                  {formatTime(first?.arrival)}. Choose an earlier first train or another date.
+                </div>
+              ) : null}
+              {leg2.error ? (
+                <p role="alert" className="mt-4 rounded-xl border border-[#f4bfcd] bg-[#fdeaef] px-3 py-2 text-[11px] text-[#a11d3c]">
+                  Onward services could not be loaded. Confirm the backend is running and the route is valid.
+                </p>
+              ) : null}
               <TrainOptions
-                options={leg2.data?.items ?? []}
+                options={leg2Items}
                 loading={leg2.isLoading}
                 selected={second ? choiceKey(second) : null}
                 onSelect={(key) => {
                   setLeg2Choice(key);
                   setPreferred((current) => ({ ...current, second: undefined }));
                 }}
-                emptyMessage="No simulated onward service runs this route on the selected date."
+                emptyMessage="No onward service runs this route on the selected date."
                 firstArrival={first?.arrival}
               />
             </section>
@@ -505,7 +545,13 @@ export default function PlannerPage() {
               </div>
             </dl>
 
-            {mode === "connection" && transferMinutes !== null && transferMinutes < 15 ? (
+            {mode === "connection" && noFeasibleConnection ? (
+              <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#f0d69b] bg-amber-mist/70 px-3 py-2.5 text-[11px] leading-relaxed text-amber-ink">
+                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                This connection is not feasible: no onward train leaves after the first train
+                arrives.
+              </div>
+            ) : mode === "connection" && transferMinutes !== null && transferMinutes < 15 ? (
               <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#f0d69b] bg-amber-mist/70 px-3 py-2.5 text-[11px] leading-relaxed text-amber-ink">
                 <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 Scheduled transfer is very tight. The risk engine will include the platform walk
@@ -522,14 +568,16 @@ export default function PlannerPage() {
             <Button
               type="submit"
               loading={submitting}
-              disabled={!first || (mode === "connection" && !second)}
+              disabled={
+                !first || (mode === "connection" && (!second || noFeasibleConnection))
+              }
               className="mt-5 w-full"
               icon={<Plus className="h-4 w-4" />}
             >
               Create journey & analyze
             </Button>
             <p className="mt-3 text-center font-mono text-[9px] uppercase tracking-[0.12em] text-ink-300">
-              simulated itinerary · no booking is made
+              unconfirmed itinerary · no booking is made
             </p>
           </div>
 
@@ -619,10 +667,15 @@ function TrainOptions({
           <button
             key={key}
             type="button"
-            onClick={() => onSelect(key)}
+            disabled={impossible}
+            aria-disabled={impossible}
+            onClick={() => {
+              if (!impossible) onSelect(key);
+            }}
             className={cn(
               "flex w-full flex-wrap items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-all",
-              active
+              impossible && "cursor-not-allowed opacity-55",
+              active && !impossible
                 ? "border-signal-500 bg-signal-50/70 ring-2 ring-signal-500/10"
                 : "border-ink-900/[0.08] bg-white hover:border-ink-900/20",
             )}
@@ -635,8 +688,8 @@ function TrainOptions({
             >
               <TrainFront className="h-4 w-4" />
             </span>
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-ink-900">
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-xs font-semibold text-ink-900">
                 {option.train_number} · {option.train_name}
               </p>
               <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[10px] text-ink-400">

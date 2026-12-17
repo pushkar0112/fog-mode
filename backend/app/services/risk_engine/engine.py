@@ -107,6 +107,16 @@ def _risk_score(
     return int(round(5 + (1 - safe_ratio) * 15))
 
 
+def _data_source_suffix(context: ConnectionRiskContext) -> str:
+    if context.is_live:
+        return "."
+    if context.data_source == "simulated":
+        return " (simulated demo data)."
+    if context.data_source == "mixed":
+        return " (mixed sources; not all legs are live)."
+    return " (not live)."
+
+
 def evaluate_connection(
     context: ConnectionRiskContext,
     thresholds: RiskThresholds | None = None,
@@ -360,8 +370,7 @@ def evaluate_connection(
                 f"{connecting_departure.strftime('%H:%M')} with a "
                 f"{context.boarding_cutoff_minutes}-minute boarding cutoff.",
                 f"The boarding cutoff was passed by {late_by:.0f} minute(s).",
-                f"Data source: {context.data_source}"
-                + (" (simulated)." if not context.is_live else "."),
+                f"Data source: {context.data_source}{_data_source_suffix(context)}",
             ],
             action=(
                 f"The connection is no longer catchable. Choose an alternative onward train "
@@ -460,8 +469,7 @@ def evaluate_connection(
         reasons=[
             *common_reasons,
             "Data is fresh and the remaining buffer exceeds the caution threshold.",
-            f"Data source: {context.data_source}"
-            + (" (simulated demo data)." if not context.is_live else "."),
+            f"Data source: {context.data_source}{_data_source_suffix(context)}",
         ],
         action=(
             f"Connection is feasible. Head to platform "

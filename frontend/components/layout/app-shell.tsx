@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import {
   Bell,
@@ -11,8 +11,11 @@ import {
   FlaskConical,
   GitBranch,
   LayoutDashboard,
+  LogOut,
   Menu,
+  Plane,
   Plus,
+  Radio,
   RefreshCw,
   Route,
   Settings,
@@ -21,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "@/services/api";
+import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
@@ -33,12 +37,14 @@ const NAV = [
   { href: "/risk", label: "Risk board", icon: ShieldAlert },
   { href: "/alternatives", label: "Alternatives", icon: GitBranch },
   { href: "/notifications", label: "Notifications", icon: Bell },
+  { href: "/flights", label: "Flight mode", icon: Plane },
   { href: "/demo", label: "Demo lab", icon: FlaskConical },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -46,9 +52,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { mutate } = useSWRConfig();
   const { toast } = useToast();
   const [refreshing, setRefreshing] = useState(false);
-  const { data } = useSWR("/dashboard/summary", api.dashboard, {
+  const { data, error } = useSWR("/dashboard/summary", api.dashboard, {
     revalidateOnFocus: false,
   });
+
+  useEffect(() => {
+    if (error instanceof ApiError && error.status === 401) {
+      api
+        .refreshSession()
+        .then(() => mutate(() => true, undefined, { revalidate: true }))
+        .catch(() => router.replace("/login"));
+    }
+  }, [error, mutate, router]);
+
+  async function signOut() {
+    try {
+      await api.logout();
+    } finally {
+      await mutate(() => true, undefined, { revalidate: false });
+      router.push("/login");
+    }
+  }
 
   const unread = data?.unread_notifications ?? 0;
   const provider = data?.provider;
@@ -274,17 +298,50 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="mt-auto space-y-3 pt-6">
-          <div className="rounded-2xl border border-[#ead9a8] bg-[#fdf7e7] px-3.5 py-3">
+          <div
+            className={cn(
+              "rounded-2xl border px-3.5 py-3",
+              provider?.is_live
+                ? "border-signal-200 bg-signal-50"
+                : "border-[#ead9a8] bg-[#fdf7e7]",
+            )}
+          >
             <div className="flex items-center gap-1.5">
-              <FlaskConical className="h-3.5 w-3.5 text-[#8a5a00]" />
-              <p className="text-[11px] font-semibold text-[#8a5a00]">Demonstration data</p>
+              {provider?.is_live ? (
+                <Radio className="h-3.5 w-3.5 text-signal-600" />
+              ) : (
+                <FlaskConical className="h-3.5 w-3.5 text-[#8a5a00]" />
+              )}
+              <p
+                className={cn(
+                  "text-[11px] font-semibold",
+                  provider?.is_live ? "text-signal-700" : "text-[#8a5a00]",
+                )}
+              >
+                {provider?.is_live ? "Live provider data" : "Demonstration data"}
+              </p>
             </div>
-            <p className="mt-1 text-[10px] leading-relaxed text-[#8a5a00]/75">
+            <p
+              className={cn(
+                "mt-1 break-words text-[10px] leading-relaxed",
+                provider?.is_live ? "text-signal-700/75" : "text-[#8a5a00]/75",
+              )}
+            >
               {provider?.name ?? "Mock provider"} ·{" "}
-              {provider?.is_live ? "live" : "simulated, not live rail data"}
+              {provider?.is_live ? "live, confirm before travel" : "simulated, not live rail data"}
             </p>
-            <div className="mt-2 flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-[#8a5a00]/70">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#c58a12]" />
+            <div
+              className={cn(
+                "mt-2 flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.1em]",
+                provider?.is_live ? "text-signal-700/70" : "text-[#8a5a00]/70",
+              )}
+            >
+              <span
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full",
+                  provider?.is_live ? "bg-signal-500" : "bg-[#c58a12]",
+                )}
+              />
               {provider?.status ?? "connecting"}
             </div>
           </div>
@@ -297,7 +354,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="truncate text-[11px] font-semibold text-ink-800">
                 {data?.user?.name ?? "Demo passenger"}
               </p>
-              <p className="truncate font-mono text-[9px] text-ink-400">demo account</p>
+              <p className="truncate font-mono text-[9px] text-ink-400">
+                {data?.user?.is_demo ? "demo account" : "authenticated"}
+              </p>
             </div>
             <Link
               href="/settings"
@@ -306,6 +365,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Settings className="h-3.5 w-3.5" />
             </Link>
+            {data?.user && !data.user.is_demo ? (
+              <button
+                type="button"
+                onClick={signOut}
+                className="rounded-lg p-1.5 text-ink-300 hover:bg-white hover:text-ink-600"
+                aria-label="Sign out"
+                title="Sign out"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
           </div>
         </div>
       </aside>
@@ -325,8 +395,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ) : null}
           </div>
           <div className="flex items-center gap-2">
-            <Badge tone="amber" className="hidden xl:inline-flex">
-              Simulated data
+            <Badge tone={provider?.is_live ? "signal" : "amber"} className="hidden xl:inline-flex">
+              {provider?.is_live ? "Live provider" : "Simulated data"}
             </Badge>
             <button
               type="button"

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { api } from "@/services/api";
 import { formatDateLong } from "@/lib/format";
+import { dataSourceProviderLabel } from "@/lib/train";
 import { SectionHeading, Card, EmptyState } from "@/components/ui/card";
 import { ErrorState, PageSkeleton } from "@/components/ui/skeleton";
 import { FreshnessFrom } from "@/components/ui/relative-time";
@@ -41,6 +42,7 @@ export default function JourneyRiskPage() {
       />
     );
   }
+  const riskKind = risk.is_live ? "live" : risk.simulated ? "simulated" : "mixed";
 
   return (
     <div className="space-y-6">
@@ -96,8 +98,7 @@ export default function JourneyRiskPage() {
             <p className="mt-3 font-mono text-[10px] leading-relaxed text-ink-400">
               generated <FreshnessFrom timestamp={risk.generated_at} />
               <br />
-              {risk.simulated ? "simulated provider" : "live provider"} ·{" "}
-              {risk.data_source}
+              {dataSourceProviderLabel(riskKind)} · {risk.data_source}
             </p>
           </div>
         </div>
@@ -140,7 +141,16 @@ export default function JourneyRiskPage() {
       ) : null}
 
       <div className="flex items-center justify-center gap-2 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-300">
-        <FlaskConical className="h-3 w-3" /> simulated data · not for real travel
+        {riskKind === "live" ? (
+          <ShieldCheck className="h-3 w-3" />
+        ) : (
+          <FlaskConical className="h-3 w-3" />
+        )}
+        {riskKind === "live"
+          ? "live provider data · confirm with official displays"
+          : riskKind === "mixed"
+            ? "mixed provider and simulated data · not for real travel"
+            : "simulated data · not for real travel"}
       </div>
     </div>
   );

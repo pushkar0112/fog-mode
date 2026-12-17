@@ -23,6 +23,12 @@ from app.services.journeys import (
     update_journey,
 )
 from app.services.monitor import latest_analyses, latest_analyses_by_journey, refresh_journey
+from app.services.monitoring_scheduler import (
+    activate_monitoring,
+    pause_monitoring,
+    resume_monitoring,
+    stop_monitoring,
+)
 from app.services.train_data.service import TrainDataService
 
 router = APIRouter(prefix="/journeys", tags=["journeys"])
@@ -116,6 +122,39 @@ def refresh(db: DbSession, user: CurrentUser, journey_id: UUID) -> dict:
         "journey": journey_detail(db, journey),
         "notifications_created": len(result.notifications),
     }
+
+
+def _owned_journey(db: DbSession, user: CurrentUser, journey_id: UUID) -> Journey:
+    journey = get_journey(db, journey_id)
+    if journey.user_id != user.id:
+        from app.core.errors import NotFoundError
+
+        raise NotFoundError("Journey not found.", code="journey_not_found")
+    return journey
+
+
+@router.post("/{journey_id}/monitoring/activate", response_model=JourneyDetailOut)
+def activate(db: DbSession, user: CurrentUser, journey_id: UUID) -> dict:
+    journey = activate_monitoring(db, _owned_journey(db, user, journey_id))
+    return journey_detail(db, journey)
+
+
+@router.post("/{journey_id}/monitoring/pause", response_model=JourneyDetailOut)
+def pause(db: DbSession, user: CurrentUser, journey_id: UUID) -> dict:
+    journey = pause_monitoring(db, _owned_journey(db, user, journey_id))
+    return journey_detail(db, journey)
+
+
+@router.post("/{journey_id}/monitoring/resume", response_model=JourneyDetailOut)
+def resume(db: DbSession, user: CurrentUser, journey_id: UUID) -> dict:
+    journey = resume_monitoring(db, _owned_journey(db, user, journey_id))
+    return journey_detail(db, journey)
+
+
+@router.post("/{journey_id}/monitoring/stop", response_model=JourneyDetailOut)
+def stop(db: DbSession, user: CurrentUser, journey_id: UUID) -> dict:
+    journey = stop_monitoring(db, _owned_journey(db, user, journey_id))
+    return journey_detail(db, journey)
 
 
 # ---------------------------------------------------------------------------

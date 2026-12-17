@@ -35,6 +35,17 @@ class JsonFormatter(logging.Formatter):
             "path",
             "status_code",
             "duration_ms",
+            "worker_id",
+            "cycle_id",
+            "eligible",
+            "checked",
+            "skipped",
+            "skipped_locked",
+            "lease_lost",
+            "errors",
+            "stopped_quota",
+            "reason",
+            "cache_key",
         ):
             value = getattr(record, key, None)
             if value is not None:

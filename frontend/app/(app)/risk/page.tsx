@@ -16,8 +16,9 @@ import {
 import { api } from "@/services/api";
 import type { JourneySummary } from "@/types/api";
 import { cn } from "@/lib/cn";
-import { formatDate, formatSignedMinutes } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { riskRank, riskStyle, RISK_STYLES } from "@/lib/risk";
+import { dataSourceProviderLabel, journeyDelayLabel, legsDataSource } from "@/lib/train";
 import { SectionHeading, Card, EmptyState } from "@/components/ui/card";
 import { ErrorState, PageSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { FreshnessFrom } from "@/components/ui/relative-time";
@@ -76,6 +77,21 @@ export default function RiskBoardPage() {
   const alerting = journeys.filter((journey) =>
     ["caution", "high_risk", "missed", "unknown"].includes(journey.worst_risk),
   );
+  const selectedSource =
+    risk?.data_source ??
+    (activeJourney ? legsDataSource(activeJourney.legs) : "simulated");
+  const selectedLive = risk?.is_live ?? selectedSource === "live";
+  const riskKind = risk?.is_live
+    ? "live"
+    : risk?.simulated
+      ? "simulated"
+      : risk
+        ? "mixed"
+        : selectedSource === "live"
+          ? "live"
+          : selectedSource === "simulated"
+            ? "simulated"
+            : "mixed";
 
   return (
     <div className="space-y-6">
@@ -103,7 +119,7 @@ export default function RiskBoardPage() {
         }
       />
 
-      <DataSourceBanner compact />
+      <DataSourceBanner compact isLive={selectedLive} source={selectedSource} />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {(["missed", "high_risk", "caution", "unknown", "safe"] as const).map((level) => (
@@ -251,7 +267,7 @@ export default function RiskBoardPage() {
                     <span>
                       analyzed <FreshnessFrom timestamp={risk.generated_at} />
                     </span>
-                    <span>{risk.simulated ? "simulated provider" : "live provider"}</span>
+                    <span>{dataSourceProviderLabel(riskKind)}</span>
                     {alerting.length ? (
                       <span className="text-[#8a5a00]">{alerting.length} journeys need attention</span>
                     ) : null}
@@ -315,6 +331,7 @@ function JourneyRiskRow({
   onSelect: () => void;
 }) {
   const style = riskStyle(journey.worst_risk);
+  const delayLabel = journeyDelayLabel(journey);
   return (
     <button
       type="button"
@@ -335,8 +352,8 @@ function JourneyRiskRow({
         <span className="truncate">
           {formatDate(journey.travel_date)} · {journey.connection_count} conn.
         </span>
-        <span className={journey.delay_minutes > 0 ? "text-[#8a5a00]" : ""}>
-          {journey.delay_minutes > 0 ? formatSignedMinutes(journey.delay_minutes) : "on time"}
+        <span className={(journey.delay_minutes ?? 0) > 0 ? "text-[#8a5a00]" : ""}>
+          {delayLabel}
         </span>
       </div>
       <div className="mt-1.5 flex items-center gap-1.5">

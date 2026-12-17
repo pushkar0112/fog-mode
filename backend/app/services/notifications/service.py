@@ -17,6 +17,8 @@ from sqlalchemy.orm import Session
 
 from app.core.constants import (
     RISK_SEVERITY,
+    DataSource,
+    MonitoringState,
     NotificationSeverity,
     NotificationType,
     RiskLevel,
@@ -150,6 +152,12 @@ class NotificationService:
 
     # ------------------------------------------------------------ notifications
     def journey_started(self, user: User, journey: Journey) -> Notification | None:
+        legs = list(journey.legs or [])
+        simulated = (
+            all(leg.train.data_source == DataSource.SIMULATED.value for leg in legs)
+            if legs
+            else True
+        )
         return self.create(
             user=user,
             journey=journey,
@@ -158,10 +166,11 @@ class NotificationService:
             title="Journey monitoring started",
             message=(
                 f"Fog Mode is now monitoring {journey.name} on "
-                f"{journey.travel_date.strftime('%d %b %Y')}. All train data is simulated."
+                f"{journey.travel_date.strftime('%d %b %Y')}. Recheck the data source "
+                "shown on each leg before travel."
             ),
             dedupe_key=f"journey-started:{journey.id}",
-            payload={"simulated": True},
+            payload={"simulated": simulated},
         )
 
     def notify_delay_increase(
@@ -196,11 +205,11 @@ class NotificationService:
             message=(
                 f"{leg.train.name} is now {new_delay} minutes late "
                 f"(+{increase} min since the last update) on your journey to "
-                f"{leg.to_station.name}. Simulated data."
+                f"{leg.to_station.name}. Check the source and freshness details before travel."
             ),
             dedupe_key=(
                 f"delay:{journey.id}:{leg.train.number}:{leg.service_date.isoformat()}:"
-                f"{new_delay}:{status}"
+                f"{new_delay}:{status}:{captured_at.isoformat()}"
             ),
             payload={
                 "train_number": leg.train.number,
@@ -208,7 +217,7 @@ class NotificationService:
                 "increase_minutes": increase,
                 "status": status,
                 "captured_at": captured_at.isoformat(),
-                "simulated": True,
+                "simulated": leg.train.data_source == DataSource.SIMULATED.value,
             },
         )
 
@@ -229,25 +238,36 @@ class NotificationService:
                 continue
             if analysis.risk_level == previous_level:
                 continue
-            if RISK_SEVERITY.get(analysis.risk_level, 0) <= RISK_SEVERITY.get(previous_level, 0):
-                continue
+            prev_sev = RISK_SEVERITY.get(previous_level, 0)
+            curr_sev = RISK_SEVERITY.get(analysis.risk_level, 0)
+            is_recovery = (
+                curr_sev < prev_sev
+                and prev is not None
+                and journey.monitoring_state
+                in {MonitoringState.ACTIVE.value, MonitoringState.DISRUPTED.value}
+            )
 
             interchange = analysis.from_leg.to_station
-            title_map = {
-                RiskLevel.CAUTION.value: f"Connection needs attention at {interchange.code}",
-                RiskLevel.HIGH_RISK.value: f"High risk connection at {interchange.code}",
-                RiskLevel.MISSED.value: f"Connection missed at {interchange.code}",
-                RiskLevel.UNKNOWN.value: f"Connection unverified at {interchange.code}",
-            }
-            severity_map = {
-                RiskLevel.CAUTION.value: NotificationSeverity.WARNING,
-                RiskLevel.HIGH_RISK.value: NotificationSeverity.CRITICAL,
-                RiskLevel.MISSED.value: NotificationSeverity.CRITICAL,
-                RiskLevel.UNKNOWN.value: NotificationSeverity.WARNING,
-            }
-            if analysis.risk_level not in title_map:
-                continue
-            title = title_map[analysis.risk_level]
+            if is_recovery:
+                title = f"Connection risk improved at {interchange.code}"
+                severity = NotificationSeverity.INFO
+            else:
+                title_map = {
+                    RiskLevel.CAUTION.value: f"Connection needs attention at {interchange.code}",
+                    RiskLevel.HIGH_RISK.value: f"High risk connection at {interchange.code}",
+                    RiskLevel.MISSED.value: f"Connection missed at {interchange.code}",
+                    RiskLevel.UNKNOWN.value: f"Connection unverified at {interchange.code}",
+                }
+                severity_map = {
+                    RiskLevel.CAUTION.value: NotificationSeverity.WARNING,
+                    RiskLevel.HIGH_RISK.value: NotificationSeverity.CRITICAL,
+                    RiskLevel.MISSED.value: NotificationSeverity.CRITICAL,
+                    RiskLevel.UNKNOWN.value: NotificationSeverity.WARNING,
+                }
+                if analysis.risk_level not in title_map:
+                    continue
+                title = title_map[analysis.risk_level]
+                severity = severity_map[analysis.risk_level]
             buffer_text = (
                 f"{analysis.connection_buffer_minutes:+.0f} min buffer"
                 if analysis.connection_buffer_minutes is not None
@@ -258,7 +278,7 @@ class NotificationService:
                 journey=journey,
                 analysis=analysis,
                 notification_type=NotificationType.RISK_CHANGE,
-                severity=severity_map[analysis.risk_level],
+                severity=severity,
                 title=title,
                 message=(
                     f"{analysis.from_leg.train.number} → {analysis.to_leg.train.number} at "
@@ -275,7 +295,8 @@ class NotificationService:
                     "risk_level": analysis.risk_level,
                     "risk_score": analysis.risk_score,
                     "connection_buffer_minutes": analysis.connection_buffer_minutes,
-                    "simulated": True,
+                    "recovery": is_recovery,
+                    "simulated": not (analysis.inputs or {}).get("is_live", False),
                 },
             )
             if notification:
@@ -299,18 +320,22 @@ class NotificationService:
                             f"{feasible.timetable.train_name} departs {interchange.code} at "
                             f"{alt_departure} with a "
                             f"{feasible.transfer_buffer_minutes:+.0f} min buffer. "
-                            "Simulated timetable."
+                            + (
+                                "Live provider timetable."
+                                if feasible.is_live
+                                else "Simulated timetable."
+                            )
                         ),
                         dedupe_key=(
-                            f"alternative:{journey.id}:{analysis.id}:"
-                            f"{feasible.timetable.train_number}:"
+                            f"alternative:{journey.id}:{analysis.from_leg_id}:"
+                            f"{analysis.to_leg_id}:{feasible.timetable.train_number}:"
                             f"{feasible.timetable.service_date.isoformat()}"
                         ),
                         payload={
                             "train_number": feasible.timetable.train_number,
                             "train_name": feasible.timetable.train_name,
                             "transfer_buffer_minutes": feasible.transfer_buffer_minutes,
-                            "simulated": True,
+                            "simulated": not feasible.is_live,
                         },
                     )
                     if alt_notification:
@@ -325,11 +350,11 @@ class NotificationService:
                     severity=NotificationSeverity.WARNING,
                     title="Train status is stale",
                     message=(
-                        "The latest simulated status is too old to confirm your connection. "
+                        "The latest train status is too old to confirm your connection. "
                         "Fog Mode has marked the risk as unverified."
                     ),
                     dedupe_key=stale_dedupe_key(journey, analysis),
-                    payload={"simulated": True},
+                    payload={"simulated": not (analysis.inputs or {}).get("is_live", False)},
                 )
                 if stale_notification:
                     created.append(stale_notification)
@@ -360,7 +385,7 @@ class NotificationService:
                     "The connection is marked unverified until fresh data arrives."
                 ),
                 dedupe_key=stale_dedupe_key(journey, analysis),
-                payload={"simulated": True},
+                payload={"simulated": not (analysis.inputs or {}).get("is_live", False)},
             )
             if notification:
                 created.append(notification)

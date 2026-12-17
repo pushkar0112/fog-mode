@@ -36,19 +36,73 @@ logger = logging.getLogger(__name__)
 
 
 def build_provider(db: Session, name: str | None = None) -> TrainDataProvider:
-    """Construct the configured provider.
-
-    Only the simulation provider is implemented in this phase. A future live
-    provider can be registered here without touching API or risk-engine code.
-    """
+    """Construct the configured train-data provider."""
     configured = (name or settings.train_data_provider).strip().lower()
     if configured in {"mock", "simulation", "simulated"}:
         return MockTrainDataProvider(db)
+    if configured == "railradar":
+        from app.services.train_data.railradar import RailRadarProvider
+
+        return RailRadarProvider(db)
     logger.warning(
         "unknown_train_data_provider",
         extra={"provider": configured},
     )
     return MockTrainDataProvider(db)
+
+
+def ensure_timetable_train(db: Session, timetable: Timetable) -> Train:
+    """Return a local Train row for a provider timetable, creating it if needed.
+
+    The seeded catalogue contains only demonstration trains. Live providers can
+    return other train numbers and stations; journeys and persisted alternatives
+    still reference local foreign keys, so record the provider's actual train and
+    endpoint stations without inventing any values.
+    """
+    number = timetable.train_number.strip().upper()
+    existing = db.scalar(select(Train).where(Train.number == number))
+    if existing is not None:
+        return existing
+
+    def ensure_station(info: StationInfo) -> Station:
+        station = db.scalar(select(Station).where(Station.code == info.code.upper()))
+        if station is not None:
+            return station
+        by_id = db.get(Station, info.id)
+        if by_id is not None:
+            return by_id
+        station = Station(
+            id=info.id,
+            code=info.code.upper(),
+            name=info.name or info.code.upper(),
+            city=info.city or info.name or info.code.upper(),
+            state=info.state or "",
+            timezone=info.timezone or settings.demo_station_timezone,
+            latitude=info.latitude,
+            longitude=info.longitude,
+            platform_count=info.platform_count,
+            is_demo=False,
+        )
+        db.add(station)
+        db.flush()
+        return station
+
+    source_station = ensure_station(timetable.stops[0].station)
+    destination_station = ensure_station(timetable.stops[-1].station)
+    train = Train(
+        id=timetable.train_id,
+        number=number,
+        name=timetable.train_name,
+        operator=timetable.operator or "RailRadar",
+        source_station_id=source_station.id,
+        destination_station_id=destination_station.id,
+        runs_on=list(range(7)),
+        data_source=timetable.data_source,
+        is_demo=False,
+    )
+    db.add(train)
+    db.flush()
+    return train
 
 
 @dataclass
@@ -168,10 +222,16 @@ class TrainDataService:
         to_stop = timetable.stop_for(leg.to_station.code) if timetable else None
 
         status = self.provider.get_running_status(train.number, leg.service_date, now=now)
-        from_platform = from_stop.platform if from_stop else None
-        to_platform = to_stop.platform if to_stop else None
+        from_platform = (
+            (status.stop_platforms.get(leg.from_station.code) if status else None)
+            or (from_stop.platform if from_stop else None)
+        )
+        to_platform = (
+            (status.stop_platforms.get(leg.to_station.code) if status else None)
+            or (to_stop.platform if to_stop else None)
+        )
 
-        if status is None or status.status is TrainStatus.UNKNOWN:
+        if status is None or status.status is TrainStatus.UNKNOWN or status.delay_minutes is None:
             estimated_departure = None
             estimated_arrival = None
             delay = None
@@ -187,10 +247,20 @@ class TrainDataService:
             departure_delay = status.delay_for_station(leg.from_station.code)
             arrival_delay = status.delay_for_station(leg.to_station.code)
             estimated_departure = leg.scheduled_departure + timedelta(minutes=departure_delay)
-            estimated_arrival = leg.scheduled_arrival + timedelta(minutes=arrival_delay)
+            estimated_arrival = (
+                status.stop_actual_arrivals.get(leg.to_station.code)
+                or status.stop_expected_arrivals.get(leg.to_station.code)
+                or (leg.scheduled_arrival + timedelta(minutes=arrival_delay))
+            )
 
         freshness = status.freshness_seconds(now) if status else None
         stale = status.is_stale(now) if status else True
+        if status is not None:
+            data_source = status.data_source
+        elif self.provider.data_source == DataSource.SIMULATED.value:
+            data_source = DataSource.SIMULATED.value
+        else:
+            data_source = "unavailable"
 
         return LegRuntime(
             leg=leg,
@@ -209,7 +279,7 @@ class TrainDataService:
             confidence=status.confidence if status else None,
             freshness_seconds=freshness,
             is_stale=stale,
-            data_source=status.data_source if status else DataSource.SIMULATED.value,
+            data_source=data_source,
             is_live=status.is_live if status else False,
             note=status.note if status else "Train data unavailable.",
         )
@@ -253,6 +323,8 @@ class TrainDataService:
         ]
         provider_confidence = min(confidences) if confidences else None
 
+        sources = {from_runtime.data_source, to_runtime.data_source}
+        data_source = next(iter(sources)) if len(sources) == 1 else "mixed"
         context = ConnectionRiskContext(
             first_train_number=from_leg.train.number,
             connecting_train_number=to_leg.train.number,
@@ -272,7 +344,7 @@ class TrainDataService:
             from_platform=from_runtime.to_platform,
             to_platform=to_runtime.from_platform,
             data_captured_at=captured,
-            data_source=from_runtime.data_source,
+            data_source=data_source,
             is_live=from_runtime.is_live and to_runtime.is_live,
             provider_confidence=provider_confidence,
             first_train_cancelled=from_runtime.is_cancelled,
@@ -294,23 +366,41 @@ class TrainDataService:
                 status_code=404,
                 code="train_not_running",
             )
+        known_status = bool(
+            status
+            and status.status in {TrainStatus.ON_TIME, TrainStatus.DELAYED}
+            and status.delay_minutes is not None
+        )
         stops = []
         for stop in timetable.stops:
-            delay = status.delay_for_station(stop.station.code) if status else 0
-            if status and status.status is TrainStatus.CANCELLED:
+            code = stop.station.code
+            if known_status and status is not None:
+                delay = status.delay_for_station(code)
+                actual = status.stop_actual_arrivals.get(code)
+                expected = status.stop_expected_arrivals.get(code)
+                if status.is_live:
+                    # Live expected arrivals are shown only when the provider supplied them.
+                    estimated_arrival = actual or expected
+                    estimated_departure = (
+                        stop.scheduled_departure + timedelta(minutes=delay)
+                        if stop.scheduled_departure
+                        else None
+                    )
+                else:
+                    estimated_arrival = actual or expected or (
+                        stop.scheduled_arrival + timedelta(minutes=delay)
+                        if stop.scheduled_arrival
+                        else None
+                    )
+                    estimated_departure = (
+                        stop.scheduled_departure + timedelta(minutes=delay)
+                        if stop.scheduled_departure
+                        else None
+                    )
+            else:
+                delay = None
                 estimated_arrival = None
                 estimated_departure = None
-            else:
-                estimated_arrival = (
-                    stop.scheduled_arrival + timedelta(minutes=delay)
-                    if stop.scheduled_arrival
-                    else None
-                )
-                estimated_departure = (
-                    stop.scheduled_departure + timedelta(minutes=delay)
-                    if stop.scheduled_departure
-                    else None
-                )
             stops.append(
                 {
                     "station": {

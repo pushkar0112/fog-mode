@@ -130,7 +130,7 @@ export default function NotificationsPage() {
 
       <DataSourceBanner
         compact
-        note="Alert content is generated from simulated running status. Delivery is in-app only in this demo."
+        note="Alert content is generated from the configured train data provider. Check source and freshness labels before travel; delivery is in-app only in this demo."
       />
 
       <div className="flex flex-wrap items-center gap-3">

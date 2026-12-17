@@ -29,6 +29,7 @@ class Confidence(StrEnum):
 class DataSource(StrEnum):
     SIMULATED = "simulated"
     LIVE = "live"
+    RAILRADAR = "railradar"
 
 
 class NotificationType(StrEnum):
@@ -56,6 +57,19 @@ class JourneyStatus(StrEnum):
     ACTIVE = "active"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
+
+
+class UserRole(StrEnum):
+    PASSENGER = "passenger"
+    ADMIN = "admin"
+
+
+class MonitoringState(StrEnum):
+    NOT_MONITORED = "not_monitored"
+    ACTIVE = "active"
+    PAUSED = "paused"
+    COMPLETED = "completed"
+    DISRUPTED = "disrupted"
 
 
 # Risk ordering used for "worst risk" aggregation and transition checks.

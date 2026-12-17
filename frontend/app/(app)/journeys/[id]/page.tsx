@@ -22,13 +22,14 @@ import {
 import { api } from "@/services/api";
 import type { JourneyDetail } from "@/types/api";
 import { cn } from "@/lib/cn";
-import {
-  formatDateLong,
-  formatDuration,
-  formatSignedMinutes,
-  formatTime,
-} from "@/lib/format";
+import { formatDateLong, formatDuration, formatTime } from "@/lib/format";
 import { riskStyle } from "@/lib/risk";
+import {
+  dataSourceLabel,
+  dataSourceProviderLabel,
+  journeyDelayLabel,
+  legsDataSource,
+} from "@/lib/train";
 import { useToast } from "@/components/ui/toast";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -199,6 +200,31 @@ export default function JourneyDetailPage() {
     }
   }
 
+  async function updateMonitoring(action: "activate" | "pause" | "resume" | "stop") {
+    setBusy(`monitor:${action}`);
+    try {
+      const fn =
+        action === "activate"
+          ? api.activateMonitoring
+          : action === "pause"
+            ? api.pauseMonitoring
+            : action === "resume"
+              ? api.resumeMonitoring
+              : api.stopMonitoring;
+      await fn(id);
+      await revalidateAll();
+      toast({ title: `Monitoring ${action === "stop" ? "stopped" : `${action}d`}`, tone: "success" });
+    } catch (caught) {
+      toast({
+        title: "Monitoring update failed",
+        message: caught instanceof Error ? caught.message : "Unknown error",
+        tone: "error",
+      });
+    } finally {
+      setBusy(null);
+    }
+  }
+
   if (isLoading) return <PageSkeleton />;
   if (error || !journey) {
     return (
@@ -223,6 +249,8 @@ export default function JourneyDetailPage() {
     0,
   );
   const firstLeg = journey.legs[0];
+  const dataKind = legsDataSource(journey.legs);
+  const delayLabel = journeyDelayLabel(journey);
 
   return (
     <div className="space-y-6">
@@ -236,10 +264,29 @@ export default function JourneyDetailPage() {
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="amber">Simulated</Badge>
+              <Badge
+                tone={
+                  dataKind === "live" ? "signal" : dataKind === "simulated" ? "amber" : "neutral"
+                }
+              >
+                {dataSourceLabel(dataKind)}
+              </Badge>
               <Badge tone={journey.status === "active" ? "signal" : "outline"}>
                 {journey.status}
               </Badge>
+              {journey.monitoring_state ? (
+                <Badge
+                  tone={
+                    journey.monitoring_state === "disrupted"
+                      ? "amber"
+                      : journey.monitoring_state === "active"
+                        ? "signal"
+                        : "outline"
+                  }
+                >
+                  monitoring: {journey.monitoring_state.replace("_", " ")}
+                </Badge>
+              ) : null}
               <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-400">
                 {journey.route_label} · {formatDateLong(journey.travel_date)}
               </span>
@@ -257,10 +304,7 @@ export default function JourneyDetailPage() {
                 {journey.connection_count === 1 ? "" : "s"}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <Clock3 className="h-3.5 w-3.5" />{" "}
-                {journey.delay_minutes > 0
-                  ? `${formatSignedMinutes(journey.delay_minutes)} delay`
-                  : "On time"}
+                <Clock3 className="h-3.5 w-3.5" /> {delayLabel}
               </span>
               {journey.last_refreshed_at ? (
                 <span className="font-mono text-[10px] text-ink-400">
@@ -279,6 +323,55 @@ export default function JourneyDetailPage() {
             >
               Refresh
             </Button>
+            {journey.monitoring_state === "not_monitored" || !journey.monitoring_state ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={busy === "monitor:activate"}
+                onClick={() => updateMonitoring("activate")}
+              >
+                Activate monitoring
+              </Button>
+            ) : journey.monitoring_state === "paused" ? (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={busy === "monitor:resume"}
+                  onClick={() => updateMonitoring("resume")}
+                >
+                  Resume
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  loading={busy === "monitor:stop"}
+                  onClick={() => updateMonitoring("stop")}
+                >
+                  Stop
+                </Button>
+              </>
+            ) : journey.monitoring_state === "active" ||
+              journey.monitoring_state === "disrupted" ? (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={busy === "monitor:pause"}
+                  onClick={() => updateMonitoring("pause")}
+                >
+                  Pause
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  loading={busy === "monitor:stop"}
+                  onClick={() => updateMonitoring("stop")}
+                >
+                  Stop
+                </Button>
+              </>
+            ) : null}
             <Link href={`/journeys/${journey.id}/risk`} className={buttonClass("primary", "sm")}>
               <ShieldCheck className="h-3.5 w-3.5" /> Full risk view
             </Link>
@@ -345,8 +438,10 @@ export default function JourneyDetailPage() {
       </div>
 
       <DataSourceBanner
-        isLive={firstLeg?.is_live ?? false}
-        source={firstLeg?.data_source ?? "simulated"}
+        isLive={dataKind === "live"}
+        source={
+          dataKind === "mixed" ? "mixed" : (firstLeg?.data_source ?? "simulated")
+        }
       />
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.55fr_1fr]">
@@ -433,7 +528,7 @@ export default function JourneyDetailPage() {
             <CardHeader
               eyebrow="Itinerary"
               title="Legs & transfers"
-              subtitle="Scheduled and estimated times in IST. Platforms are from the simulated provider."
+              subtitle="Scheduled and estimated times in IST. Platforms use provider timetable data; missing values show as unknown."
               action={<Badge tone="outline">{journey.legs.length} legs</Badge>}
             />
             <div className="mt-5">
@@ -542,12 +637,14 @@ export default function JourneyDetailPage() {
             </h2>
             <p className="mt-2 text-[13px] leading-relaxed text-ink-600">
               {journey.connections[0]?.recommended_action ??
-                "No transfer risk on this journey. Keep an eye on departure status."}
+                (journey.worst_risk === "unknown"
+                  ? "Train status is unavailable or unverified. Refresh when provider data is available."
+                  : "No transfer risk on this journey. Keep an eye on departure status.")}
             </p>
-            <div className="mt-4 flex items-center justify-between rounded-xl bg-mist-50 px-3 py-2.5">
+            <div className="mt-4 flex items-center justify-between gap-2 rounded-xl bg-mist-50 px-3 py-2.5">
               <span className="text-[11px] text-ink-400">Provider data</span>
-              <span className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-[#8a5a00]">
-                {journey.provider_note.includes("simulated") ? "simulated" : "live"}
+              <span className="text-right font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-[#8a5a00]">
+                {dataSourceProviderLabel(dataKind)}
               </span>
             </div>
             {riskyConnections.length ? (
@@ -619,18 +716,53 @@ export default function JourneyDetailPage() {
                   )
                 }
               />
-              <Detail label="Current delay" value={formatSignedMinutes(journey.delay_minutes)} />
+              <Detail
+                label="Last monitored"
+                value={
+                  journey.last_monitored_at ? (
+                    <FreshnessFrom timestamp={journey.last_monitored_at} />
+                  ) : (
+                    "Not monitored yet"
+                  )
+                }
+              />
+              <Detail label="Current delay" value={delayLabel} />
             </dl>
           </Card>
 
-          {journey.connections.length ? (
-            <div className="rounded-2xl border border-[#ead9a8] bg-[#fdf7e7] p-4">
-              <p className="flex items-center gap-2 text-[11px] font-semibold text-[#8a5a00]">
-                <TriangleAlert className="h-3.5 w-3.5" /> Not for real travel
+          {journey.connections.length || dataKind !== "live" ? (
+            <div
+              className={cn(
+                "rounded-2xl border p-4",
+                dataKind === "live"
+                  ? "border-signal-200 bg-signal-50"
+                  : "border-[#ead9a8] bg-[#fdf7e7]",
+              )}
+            >
+              <p
+                className={cn(
+                  "flex items-center gap-2 text-[11px] font-semibold",
+                  dataKind === "live" ? "text-signal-700" : "text-[#8a5a00]",
+                )}
+              >
+                {dataKind === "live" ? (
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                ) : (
+                  <TriangleAlert className="h-3.5 w-3.5" />
+                )}
+                {dataKind === "live" ? "Verify before travel" : "Not for real travel"}
               </p>
-              <p className="mt-1.5 text-[10px] leading-relaxed text-[#8a5a00]/75">
-                All services, delays and platforms are fictional. Always confirm connections on
-                official railway displays.
+              <p
+                className={cn(
+                  "mt-1.5 text-[10px] leading-relaxed",
+                  dataKind === "live" ? "text-signal-700/80" : "text-[#8a5a00]/75",
+                )}
+              >
+                {dataKind === "simulated"
+                  ? "All services, delays and platforms are simulated. Always confirm connections on official railway displays."
+                  : dataKind === "mixed"
+                    ? "This journey mixes simulated and live provider data. Check each leg's source and confirm on official displays."
+                    : "Live provider data can be delayed or incomplete. Always confirm platforms, timings and delays on official railway displays."}
               </p>
             </div>
           ) : null}

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { ArrowRight, Clock3, GitBranch, TrainFront } from "lucide-react";
 import type { JourneySummary } from "@/types/api";
-import { formatDate, formatSignedMinutes, formatTime } from "@/lib/format";
+import { formatDate, formatTime } from "@/lib/format";
 import { riskStyle } from "@/lib/risk";
+import { journeyDelayLabel } from "@/lib/train";
 import { cn } from "@/lib/cn";
 import { RiskBadge } from "@/components/risk/risk-badge";
 
@@ -16,7 +17,8 @@ export function JourneyCard({
   compact?: boolean;
 }) {
   const style = riskStyle(journey.worst_risk);
-  const delayed = journey.delay_minutes > 0;
+  const delayLabel = journeyDelayLabel(journey);
+  const delayed = (journey.delay_minutes ?? 0) > 0;
   return (
     <Link
       href={`/journeys/${journey.id}`}
@@ -71,10 +73,17 @@ export function JourneyCard({
               )}
             >
               <Clock3 className="h-3 w-3" />
-              {delayed ? `${formatSignedMinutes(journey.delay_minutes)} delay` : "On time"}
+              {delayLabel}
             </span>
-            <span className="ml-auto rounded-full bg-mist-100 px-2 py-0.5 uppercase tracking-[0.1em]">
-              {journey.status}
+            <span className="ml-auto flex items-center gap-1.5">
+              {journey.monitoring_state && journey.monitoring_state !== "not_monitored" ? (
+                <span className="rounded-full bg-signal-50 px-2 py-0.5 uppercase tracking-[0.1em] text-signal-700">
+                  monitoring {journey.monitoring_state.replace("_", " ")}
+                </span>
+              ) : null}
+              <span className="rounded-full bg-mist-100 px-2 py-0.5 uppercase tracking-[0.1em]">
+                {journey.status}
+              </span>
             </span>
           </div>
           {journey.legs.length > 0 ? (

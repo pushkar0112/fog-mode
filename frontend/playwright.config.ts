@@ -28,6 +28,12 @@ export default defineConfig({
     },
     {
       command: `cd ../backend && .venv/bin/python -m uvicorn app.main:app --port ${apiPort}`,
+      env: {
+        TRAIN_DATA_PROVIDER: process.env.TRAIN_DATA_PROVIDER ?? "mock",
+        RAILRADAR_API_KEY: process.env.RAILRADAR_API_KEY ?? "",
+        MONITORING_SCHEDULER_ENABLED: process.env.MONITORING_SCHEDULER_ENABLED ?? "false",
+        RATE_LIMIT_PER_MINUTE: process.env.RATE_LIMIT_PER_MINUTE ?? "100000",
+      },
       url: `${apiUrl}/api/v1/health`,
       reuseExistingServer: true,
       timeout: 120_000,

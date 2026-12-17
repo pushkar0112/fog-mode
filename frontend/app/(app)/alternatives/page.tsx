@@ -65,7 +65,7 @@ export default function AlternativesPage() {
 
       <DataSourceBanner
         compact
-        note="Alternatives are derived only from the local simulated timetable. No seat availability or real booking data is claimed."
+        note="Alternatives are derived only from provider timetable data. No seat availability or real booking data is claimed."
       />
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -182,7 +182,7 @@ function AlternativesPanel({ journey }: { journey: JourneySummary }) {
           ))}
 
           <p className="flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-300">
-            <FlaskConical className="h-3 w-3" /> simulated timetables · no seat availability
+            <FlaskConical className="h-3 w-3" /> provider timetables · no seat availability
           </p>
         </div>
       ) : null}

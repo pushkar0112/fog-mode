@@ -20,6 +20,12 @@ import {
 import { api } from "@/services/api";
 import { cn } from "@/lib/cn";
 import { formatDate, formatTime, pluralize, relativeTime } from "@/lib/format";
+import {
+  dataSourceLabel,
+  journeyDelayLabel,
+  legStatus,
+  legsDataSource,
+} from "@/lib/train";
 import { RiskBadge } from "@/components/risk/risk-badge";
 import { DataSourceBanner, ProviderStatus } from "@/components/risk/data-source";
 import { JourneyCard } from "@/components/journeys/journey-card";
@@ -29,6 +35,7 @@ import { Card, CardHeader, EmptyState, SectionHeading } from "@/components/ui/ca
 import { Button, buttonClass } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { FreshnessFrom } from "@/components/ui/relative-time";
 import { worstRisk } from "@/lib/risk";
 
 export default function DashboardPage() {
@@ -50,7 +57,28 @@ export default function DashboardPage() {
   }
 
   const journeyRisks = data.active_journeys.map((journey) => journey.worst_risk);
-  const overall = journeyRisks.length ? worstRisk(journeyRisks) : "safe";
+  const overall = journeyRisks.length ? worstRisk(journeyRisks) : "unknown";
+  const nextJourney = data.next_departure
+    ? data.active_journeys.find((journey) => journey.id === data.next_departure?.journey_id)
+    : undefined;
+  const nextLeg = nextJourney?.legs[0];
+  const nextStatus = nextLeg ? legStatus(nextLeg) : null;
+  const nextDelay = nextJourney ? journeyDelayLabel(nextJourney) : null;
+  const nextSource = nextJourney
+    ? dataSourceLabel(legsDataSource(nextJourney.legs))
+    : data.provider.is_live
+      ? "Live"
+      : "Simulated";
+  const monitoringActive = data.active_journeys.filter(
+    (journey) => journey.monitoring_state === "active" || journey.monitoring_state === "disrupted",
+  ).length;
+  const monitoringInactive = data.active_journeys.length - monitoringActive;
+  const lastMonitoringUpdate =
+    data.active_journeys
+      .map((journey) => journey.last_monitored_at)
+      .filter((value): value is string => Boolean(value))
+      .sort()
+      .at(-1) ?? null;
   const atRisk =
     data.counts.caution + data.counts.high_risk + data.counts.missed + data.counts.unknown;
   const hour = new Date().getHours();
@@ -87,7 +115,13 @@ export default function DashboardPage() {
               : "No journeys to score yet"
           }
           icon={<ShieldCheck className="h-3.5 w-3.5" />}
-          tone={overall === "safe" ? "signal" : overall === "caution" ? "warning" : "critical"}
+          tone={
+            overall === "safe"
+              ? "signal"
+              : overall === "caution" || overall === "unknown"
+                ? "warning"
+                : "critical"
+          }
           className="sm:col-span-2 xl:col-span-1"
         />
         <StatTile
@@ -127,7 +161,7 @@ export default function DashboardPage() {
                     <CalendarClock className="h-3.5 w-3.5" /> Next departure
                   </p>
                   <span className="rounded-full border border-white/15 px-2.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">
-                    simulated
+                    {nextSource}
                   </span>
                 </div>
                 <div className="mt-5 flex flex-wrap items-end justify-between gap-5">
@@ -141,6 +175,18 @@ export default function DashboardPage() {
                     <p className="mt-1 text-xs text-white/45">
                       {data.next_departure.journey_name} · {data.next_departure.station_code}
                     </p>
+                    {nextStatus ? (
+                      <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-white/60">
+                        <span>
+                          First train status:{" "}
+                          {nextStatus.label.startsWith("+") ? "Delayed" : nextStatus.label}
+                        </span>
+                        {nextDelay ? <span>· {nextDelay}</span> : null}
+                        {nextJourney?.monitoring_state ? (
+                          <span>· monitoring {nextJourney.monitoring_state.replace("_", " ")}</span>
+                        ) : null}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="text-right">
                     <p className="font-mono text-4xl font-semibold tabular-nums tracking-[-0.05em]">
@@ -289,6 +335,30 @@ export default function DashboardPage() {
               {data.provider.notes ??
                 "Local simulation provider. Replace it behind the adapter for live data."}
             </p>
+            <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-ink-900/[0.06] pt-3 text-[11px]">
+              <div>
+                <dt className="text-ink-400">Monitoring active</dt>
+                <dd className="mt-0.5 font-mono font-semibold text-ink-800">
+                  {monitoringActive}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-400">Paused or off</dt>
+                <dd className="mt-0.5 font-mono font-semibold text-ink-800">
+                  {monitoringInactive}
+                </dd>
+              </div>
+              <div className="col-span-2">
+                <dt className="text-ink-400">Last successful monitoring update</dt>
+                <dd className="mt-0.5 font-mono font-medium text-ink-700">
+                  {lastMonitoringUpdate ? (
+                    <FreshnessFrom timestamp={lastMonitoringUpdate} />
+                  ) : (
+                    "No monitored refresh yet"
+                  )}
+                </dd>
+              </div>
+            </dl>
           </Card>
 
           <Card className="p-4">
@@ -315,8 +385,8 @@ export default function DashboardPage() {
           </Card>
 
           <p className="px-1 font-mono text-[9px] uppercase leading-relaxed tracking-[0.12em] text-ink-300">
-            Generated {relativeTime(data.generated_at)} · data fresh as of{" "}
-            {formatTime(data.generated_at)}
+            Dashboard generated {relativeTime(data.generated_at)} · provider snapshot{" "}
+            {relativeTime(data.provider.checked_at)}
           </p>
         </div>
       </div>
