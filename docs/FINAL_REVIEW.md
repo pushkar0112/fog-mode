@@ -105,7 +105,7 @@ All temporary databases and verification containers were removed after the check
 - **Root cause:** Travel-date checks, dashboard filtering, train service dates, and frontend default dates used process/browser local dates instead of IST.
 - **Fix:** Added `today_in_timezone()` in `backend/app/services/train_data/service.py`. Journey validation, dashboard filtering, and train service-date selection use it. `frontend/lib/format.ts` computes `localISODate` and `addDaysISO` in `Asia/Kolkata`.
 - **Regression tests:** `backend/tests/test_dashboard.py` covers the IST date boundary. `frontend/lib/format.test.ts` covers IST date-boundary behavior.
-- **Verification:** Backend (64) and frontend (25) test suites passed.
+- **Verification:** Backend (66) and frontend (25) test suites passed.
 
 ### 9. Simulation refresh endpoint skipped the demo-user dependency
 - **Severity:** Low
@@ -151,7 +151,7 @@ All temporary databases and verification containers were removed after the check
 
 **Pass for local demo and local Docker Compose.**
 
-- **Local demo on a developer machine**: ready. Backend tests (64), frontend tests (25), E2E (5), Ruff, ESLint, TypeScript, production build, clean migration/seed, and scenarios A–D pass.
+- **Local demo on a developer machine**: ready. Backend tests (66), frontend tests (25), E2E (5), Ruff, ESLint, TypeScript, production build, clean migration/seed, and scenarios A–D pass.
 - **Docker Compose path**: ready for local use. Both images build, and the web container reaches the API through the runtime proxy using `BACKEND_INTERNAL_URL`.
 - **Not a production deployment**: authentication, live data, persistent worker scheduling, and external notification delivery are intentionally absent. The application should only be presented as a local, simulated hackathon demonstration.
 
