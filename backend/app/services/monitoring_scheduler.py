@@ -26,6 +26,7 @@ from app.core.logging import request_id_ctx
 from app.db.session import SessionLocal
 from app.models import Journey, JourneyLeg, MonitoringSchedulerState
 from app.services.monitor import RefreshResult, refresh_journey
+from app.services.notifications.service import notification_event_payload
 from app.services.train_data.quota import QuotaExhaustedError, RailRadarQuotaManager
 from app.services.train_data.railradar import RailRadarProvider, get_shared_quota_manager
 from app.services.train_data.service import TrainDataService
@@ -50,6 +51,7 @@ class MonitoringRunSummary:
     lease_lost: bool = False
     cycle_id: str = ""
     refreshed_journey_ids: list[str] = field(default_factory=list)
+    notifications: list[dict[str, Any]] = field(default_factory=list)
     quota: dict[str, Any] = field(default_factory=dict)
 
 
@@ -255,6 +257,8 @@ def run_monitoring_cycle(
             )
             summary.checked += 1
             summary.refreshed_journey_ids.append(str(result.journey.id))
+            for notification in result.notifications:
+                summary.notifications.append(notification_event_payload(notification))
         except QuotaExhaustedError as exc:
             db.rollback()
             summary.stopped_quota = True

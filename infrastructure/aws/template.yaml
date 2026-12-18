@@ -1,0 +1,237 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Fog Mode scheduled monitoring integration with EventBridge, Lambda, SNS, and SQS DLQ.
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: staging
+    AllowedPattern: "^[a-z0-9-]{1,20}$"
+    Description: Environment suffix for tags and configurable resource names.
+  BackendMonitoringUrl:
+    Type: String
+    Description: HTTPS URL of the Fog Mode internal monitoring endpoint.
+  BackendDeliveryAckUrl:
+    Type: String
+    Default: ""
+    Description: Optional HTTPS URL for the internal delivery acknowledgement endpoint. Empty derives it from BackendMonitoringUrl.
+  MonitoringHmacSecretArn:
+    Type: String
+    NoEcho: true
+    Description: ARN of the AWS Secrets Manager secret that stores the shared HMAC secret.
+  MonitoringScheduleExpression:
+    Type: String
+    Default: rate(5 minutes)
+    Description: EventBridge schedule expression for monitoring cycles.
+  ScheduleState:
+    Type: String
+    Default: ENABLED
+    AllowedValues:
+      - ENABLED
+      - DISABLED
+    Description: Set DISABLED for a controlled first deployment before smoke tests.
+  LambdaFunctionName:
+    Type: String
+    Default: fogmode-monitoring-invoker
+    Description: Lambda function name.
+  RuleName:
+    Type: String
+    Default: fogmode-monitoring-schedule
+    Description: EventBridge rule name.
+  SnsTopicName:
+    Type: String
+    Default: fogmode-alerts
+    Description: SNS topic name.
+  DeadLetterQueueName:
+    Type: String
+    Default: fogmode-monitoring-dlq
+    Description: SQS dead-letter queue name.
+  LogRetentionDays:
+    Type: Number
+    Default: 14
+    Description: CloudWatch log retention in days.
+  BackendTimeoutSeconds:
+    Type: Number
+    Default: 20
+    Description: Timeout for the Lambda-to-backend HTTPS request.
+  HmacMaxSkewSeconds:
+    Type: Number
+    Default: 300
+    Description: Allowed timestamp skew for HMAC-authenticated requests.
+
+Conditions:
+  IsStaging: !Equals [!Ref EnvironmentName, staging]
+
+Resources:
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Ref SnsTopicName
+      Tags:
+        - Key: Application
+          Value: fogmode
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  DeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Ref DeadLetterQueueName
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      Tags:
+        - Key: Application
+          Value: fogmode
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  MonitoringLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${LambdaFunctionName}"
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - Key: Application
+          Value: fogmode
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  DeadLetterQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+        - !Ref DeadLetterQueue
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt DeadLetterQueue.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !GetAtt MonitoringScheduleRule.Arn
+
+  MonitoringLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: fogmode-monitoring-least-privilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${LambdaFunctionName}:*"
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource: !Ref MonitoringHmacSecretArn
+              - Effect: Allow
+                Action:
+                  - sns:Publish
+                Resource: !Ref AlertTopic
+              - Effect: Allow
+                Action:
+                  - sqs:SendMessage
+                Resource: !GetAtt DeadLetterQueue.Arn
+      Tags:
+        - Key: Application
+          Value: fogmode
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  MonitoringLambda:
+    Type: AWS::Serverless::Function
+    DependsOn: MonitoringLogGroup
+    Properties:
+      FunctionName: !Ref LambdaFunctionName
+      Description: Invokes Fog Mode internal monitoring on EventBridge schedule.
+      CodeUri: lambda/
+      Handler: handler.handler
+      Runtime: python3.12
+      Architectures:
+        - x86_64
+      Timeout: 30
+      MemorySize: 128
+      ReservedConcurrentExecutions: 1
+      Role: !GetAtt MonitoringLambdaRole.Arn
+      Environment:
+        Variables:
+          FOGMODE_BACKEND_MONITORING_URL: !Ref BackendMonitoringUrl
+          FOGMODE_BACKEND_DELIVERY_ACK_URL: !Ref BackendDeliveryAckUrl
+          FOGMODE_HMAC_SECRET_ARN: !Ref MonitoringHmacSecretArn
+          FOGMODE_HMAC_MAX_SKEW_SECONDS: !Ref HmacMaxSkewSeconds
+          FOGMODE_BACKEND_TIMEOUT_SECONDS: !Ref BackendTimeoutSeconds
+          SNS_TOPIC_ARN: !Ref AlertTopic
+          LOG_LEVEL: INFO
+      Tags:
+        Application: fogmode
+        Environment: !Ref EnvironmentName
+
+  MonitoringLambdaInvokeConfig:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref MonitoringLambda
+      Qualifier: "$LATEST"
+      MaximumRetryAttempts: 2
+      MaximumEventAgeInSeconds: 3600
+      DestinationConfig:
+        OnFailure:
+          Destination: !GetAtt DeadLetterQueue.Arn
+
+  MonitoringScheduleRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Ref RuleName
+      Description: Scheduled trigger for Fog Mode journey monitoring.
+      ScheduleExpression: !Ref MonitoringScheduleExpression
+      State: !Ref ScheduleState
+      Targets:
+        - Id: FogModeMonitoringLambda
+          Arn: !GetAtt MonitoringLambda.Arn
+          RetryPolicy:
+            MaximumRetryAttempts: 2
+            MaximumEventAgeInSeconds: 3600
+          DeadLetterConfig:
+            Arn: !GetAtt DeadLetterQueue.Arn
+      Tags:
+        - Key: Application
+          Value: fogmode
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  AllowEventBridgeInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref MonitoringLambda
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt MonitoringScheduleRule.Arn
+
+Outputs:
+  AlertTopicArn:
+    Description: SNS topic ARN for Fog Mode alerts.
+    Value: !Ref AlertTopic
+  MonitoringLambdaName:
+    Description: Lambda function name.
+    Value: !Ref MonitoringLambda
+  MonitoringRuleName:
+    Description: EventBridge rule name.
+    Value: !Ref MonitoringScheduleRule
+  DeadLetterQueueUrl:
+    Description: SQS dead-letter queue URL.
+    Value: !Ref DeadLetterQueue
+  StagingCondition:
+    Description: True when EnvironmentName is staging.
+    Value: !If [IsStaging, "true", "false"]

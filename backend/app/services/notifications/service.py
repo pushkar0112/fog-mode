@@ -22,6 +22,7 @@ from app.core.constants import (
     NotificationSeverity,
     NotificationType,
     RiskLevel,
+    format_ist_time,
 )
 from app.models import (
     ConnectionAnalysis,
@@ -30,8 +31,23 @@ from app.models import (
     Notification,
     User,
 )
+from app.services.notifications.outbox import (
+    enqueue_sns_notification,
+    notification_event_payload,
+)
 
 logger = logging.getLogger(__name__)
+
+__all__ = [
+    "ChannelMessage",
+    "EmailAdapter",
+    "NotificationService",
+    "SmsAdapter",
+    "group_latest_analyses",
+    "notification_counts",
+    "notification_event_payload",
+    "stale_dedupe_key",
+]
 
 
 @dataclass
@@ -118,11 +134,17 @@ class NotificationService:
             # Unique constraint is the final guard against duplicate delivery.
             logger.warning("notification_dedupe_conflict", extra={"dedupe_key": dedupe_key})
             return None
+        enqueue_sns_notification(self.db, notification)
         self.deliver(notification, user)
         return notification
 
     # ----------------------------------------------------------------- deliver
     def deliver(self, notification: Notification, user: User) -> list[dict]:
+        """Deliver to local logging channels and in-app storage only.
+
+        Amazon SNS delivery is owned by the Lambda outbox publisher, not by the
+        backend. This keeps exactly one SNS publishing path.
+        """
         results: list[dict] = []
         if user.email_notifications:
             results.append(
@@ -306,9 +328,9 @@ class NotificationService:
                 candidates = alternatives_by_analysis.get(analysis.id, [])
                 feasible = candidates[0] if candidates else None
                 if feasible is not None:
-                    alt_departure = (
+                    alt_departure = format_ist_time(
                         feasible.estimated_departure or feasible.scheduled_departure
-                    ).strftime("%H:%M")
+                    )
                     alt_notification = self.create(
                         user=user,
                         journey=journey,

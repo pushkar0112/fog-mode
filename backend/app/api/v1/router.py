@@ -8,6 +8,7 @@ from app.api.v1 import (
     connections,
     dashboard,
     health,
+    internal,
     journeys,
     monitoring,
     notifications,
@@ -25,6 +26,7 @@ api_router.include_router(stations.router)
 api_router.include_router(trains.router)
 api_router.include_router(journeys.router)
 api_router.include_router(monitoring.router)
+api_router.include_router(internal.router)
 api_router.include_router(connections.router)
 api_router.include_router(notifications.router)
 api_router.include_router(dashboard.router)

@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
+from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.constants import DataSource, RiskLevel, TrainStatus
@@ -442,9 +443,18 @@ def test_concurrent_duplicate_requests_are_deduplicated(db):
 
 def test_explicit_mock_fallback_is_labelled_simulated(db):
     from app.db.seed import upsert_stations, upsert_trains
+    from app.models import Train, TrainStatusSnapshot
 
     stations = upsert_stations(db)
     upsert_trains(db, stations)
+    # Isolate from earlier tests that persist live snapshots for this service.
+    train = db.scalar(select(Train).where(Train.number == "FM1001"))
+    if train is not None:
+        db.query(TrainStatusSnapshot).filter(
+            TrainStatusSnapshot.train_id == train.id,
+            TrainStatusSnapshot.service_date == date(2026, 12, 17),
+        ).delete(synchronize_session=False)
+        db.commit()
     now = datetime(2026, 12, 17, 12, 0, tzinfo=IST)
     client = RailRadarClient(
         api_key="rr_test_key",

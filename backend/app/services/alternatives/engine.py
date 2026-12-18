@@ -17,6 +17,8 @@ from app.core.constants import (
     Feasibility,
     RiskLevel,
     TrainStatus,
+    format_ist_date,
+    format_ist_time,
 )
 from app.models import JourneyLeg, Station, User
 from app.services.risk_engine.engine import score_feasibility
@@ -176,12 +178,12 @@ def find_alternatives(
             source_note = " Running status is unknown; this uses the scheduled timetable."
         else:
             source_note = ""
-        booked_departure = to_leg.scheduled_departure.strftime("%H:%M")
+        booked_departure = format_ist_time(to_leg.scheduled_departure)
         reason = (
             f"Better than booked {to_leg.train.number} ({booked_departure}): departs "
-            f"{interchange.code} at {estimated_departure.strftime('%H:%M')} "
-            f"({estimated_departure.strftime('%d %b')}), after your estimated "
-            f"{estimated_arrival.strftime('%H:%M')} arrival. Transfer + boarding needs "
+            f"{interchange.code} at {format_ist_time(estimated_departure)} "
+            f"({format_ist_date(estimated_departure)}), after your estimated "
+            f"{format_ist_time(estimated_arrival)} arrival. Transfer + boarding needs "
             f"{required:.0f} min, leaving a {buffer:+.0f} min buffer.{source_note}"
         )
         candidates.append(

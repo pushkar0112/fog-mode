@@ -62,6 +62,15 @@ class Settings(BaseSettings):
     monitoring_far_interchange_hours: float = 6.0
     monitoring_far_poll_interval_seconds: int = 3600
 
+    # AWS integration: internal HMAC endpoint and durable SNS outbox.
+    internal_hmac_secret: str = ""
+    internal_hmac_max_skew_seconds: int = 300
+    internal_event_stale_seconds: int = 600
+    sns_outbox_enabled: bool = False
+    sns_outbox_max_attempts: int = 5
+    sns_outbox_claim_lease_seconds: int = 60
+    sns_outbox_batch_limit: int = 50
+
     # Risk engine thresholds (minutes / seconds). See docs/RISK_ENGINE.md.
     risk_caution_buffer_minutes: float = 20.0
     risk_high_risk_buffer_minutes: float = 5.0
@@ -104,6 +113,14 @@ class Settings(BaseSettings):
                 )
             if "*" in self.cors_origin_list:
                 raise RuntimeError("CORS_ORIGINS must not contain '*' in production.")
+        if self.internal_hmac_secret.strip() and len(self.internal_hmac_secret.strip()) < 32:
+            raise RuntimeError("INTERNAL_HMAC_SECRET must be at least 32 characters when set.")
+        if self.sns_outbox_max_attempts < 1:
+            raise RuntimeError("SNS_OUTBOX_MAX_ATTEMPTS must be at least 1.")
+        if self.sns_outbox_claim_lease_seconds < 10:
+            raise RuntimeError("SNS_OUTBOX_CLAIM_LEASE_SECONDS must be at least 10.")
+        if self.sns_outbox_batch_limit < 1:
+            raise RuntimeError("SNS_OUTBOX_BATCH_LIMIT must be at least 1.")
 
     @property
     def risk_thresholds(self) -> dict[str, float | int]:

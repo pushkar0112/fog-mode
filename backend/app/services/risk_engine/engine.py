@@ -12,7 +12,7 @@ import math
 from datetime import datetime
 
 from app.core.config import Settings, get_settings
-from app.core.constants import Confidence, Feasibility, RiskLevel
+from app.core.constants import Confidence, Feasibility, RiskLevel, format_ist_time
 from app.services.risk_engine.types import (
     ConnectionRiskContext,
     RiskAssessment,
@@ -364,10 +364,10 @@ def evaluate_connection(
             RiskLevel.MISSED,
             feasibility=Feasibility.INFEASIBLE,
             reasons=[
-                f"Estimated arrival is {estimated_arrival.strftime('%H:%M')} at "
+                f"Estimated arrival is {format_ist_time(estimated_arrival)} at "
                 f"{context.interchange_station_name}.",
                 f"{context.connecting_train_number} departs at "
-                f"{connecting_departure.strftime('%H:%M')} with a "
+                f"{format_ist_time(connecting_departure)} with a "
                 f"{context.boarding_cutoff_minutes}-minute boarding cutoff.",
                 f"The boarding cutoff was passed by {late_by:.0f} minute(s).",
                 f"Data source: {context.data_source}{_data_source_suffix(context)}",
@@ -385,9 +385,9 @@ def evaluate_connection(
 
     # --- Risk classification by remaining buffer. ---------------------------
     common_reasons = [
-        f"Estimated arrival {estimated_arrival.strftime('%H:%M')} → "
+        f"Estimated arrival {format_ist_time(estimated_arrival)} → "
         f"{context.connecting_train_number} departs "
-        f"{connecting_departure.strftime('%H:%M')} "
+        f"{format_ist_time(connecting_departure)} "
         f"({available:.0f} min available, {context.boarding_cutoff_minutes} min boarding cutoff).",
         f"Transfer needs {context.platform_transfer_minutes:.0f} min + "
         f"{context.safety_buffer_minutes:.0f} min safety buffer = {required:.0f} min required.",

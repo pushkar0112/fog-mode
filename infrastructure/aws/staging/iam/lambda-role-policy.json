@@ -1,0 +1,32 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "WriteLambdaLogsOnly",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:ap-south-1:<ACCOUNT_ID>:log-group:/aws/lambda/fogmode-staging-monitoring-invoker:*"
+    },
+    {
+      "Sid": "ReadHmacSecretOnly",
+      "Effect": "Allow",
+      "Action": "secretsmanager:GetSecretValue",
+      "Resource": "arn:aws:secretsmanager:ap-south-1:<ACCOUNT_ID>:secret:fogmode/staging/internal-hmac-secret-*"
+    },
+    {
+      "Sid": "PublishToStagingTopicOnly",
+      "Effect": "Allow",
+      "Action": "sns:Publish",
+      "Resource": "arn:aws:sns:ap-south-1:<ACCOUNT_ID>:fogmode-staging-alerts"
+    },
+    {
+      "Sid": "SendToStagingDlqOnly",
+      "Effect": "Allow",
+      "Action": "sqs:SendMessage",
+      "Resource": "arn:aws:sqs:ap-south-1:<ACCOUNT_ID>:fogmode-staging-monitoring-dlq"
+    }
+  ]
+}

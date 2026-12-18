@@ -2,7 +2,20 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from enum import StrEnum
+from zoneinfo import ZoneInfo
+
+# Demo/passenger-facing timezone used throughout the UI.
+IST = ZoneInfo("Asia/Kolkata")
+
+
+def format_ist_time(value: datetime) -> str:
+    return value.astimezone(IST).strftime("%H:%M")
+
+
+def format_ist_date(value: datetime) -> str:
+    return value.astimezone(IST).strftime("%d %b")
 
 
 class RiskLevel(StrEnum):
