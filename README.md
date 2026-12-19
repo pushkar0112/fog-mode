@@ -24,7 +24,12 @@ provider-sourced recovery options, and raises deduplicated alerts when the situa
 - **Four demo scenarios** — safe, caution, high-risk and missed connections, plus stale-data and
   custom-delay controls.
 - **Personalised transfers (M2)** — reusable transfer profiles set walking requirement, boarding
-  allowance and safety buffer once each. A profile walking value replaces the provider estimate, so
+  allowance and safety buffer once each.
+- **Smart Boarding Navigator (M5)** — data-driven illustrative AC 3 Tier coach layout, coach/berth
+  booking, 3D scene with reduced-motion and 2D fallback, explicit boarding confirmation that stops
+  obsolete alerts.
+- **Fog Companion (M6)** — contextual assistant over real backend tools with Bedrock (when configured)
+  or deterministic fallback, English/Hindi/Telugu, validated UI actions and confirmation-gated replan. A profile walking value replaces the provider estimate, so
   two passengers on the same delayed train can receive different recommendations (for example
   Caution at +15 min margin vs High risk at −3 min). Every value's origin is shown.
 - **Tests at every layer** — Pytest, Vitest/Testing Library and Playwright.
@@ -36,7 +41,8 @@ provider-sourced recovery options, and raises deduplicated alerts when the situa
 | `/` | Editorial landing page and product explanation |
 | `/dashboard` | Today's exposure, next departure, journeys and alerts |
 | `/planner` | Build a one- or two-train journey and analyse it |
-| `/journeys`, `/journeys/[id]` | Journey list and detail with legs, transfers and controls |
+| `/journeys`, `/journeys/[id]` | Journey list and detail with legs, transfers, controls and the Fog Companion |
+| `/journeys/[id]/boarding` | Smart Boarding Navigator: illustrative 3D train, coach/berth booking, boarding confirmation |
 | `/journeys/[id]/risk` | Connection-by-connection risk evidence |
 | `/profiles` | Personal transfer profiles, personalised requirements and the two-passenger comparison demo |
 | `/risk` | Portfolio risk board grouped by severity |
