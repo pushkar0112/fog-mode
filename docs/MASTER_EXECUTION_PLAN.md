@@ -23,7 +23,7 @@ evidence recorded in [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md).
 | M2 | Personalised connection intelligence | **Done** | See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) |
 | M3 | Intelligent Rescue Mode | **Done** | Personalised alternatives, automatic activation, confirmed replanning, monitoring update, booking invalidation, integrated journey UI; verified and committed. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) |
 | M4 | Meaningful AWS integration | **Done (local/validated; cloud blocked)** | AWS CLI, SAM CLI and cfn-lint installed; SAM validate/lint/build and 19 AWS integration tests passed; setup guide added. No cloud deployment (no credentials, no chargeable provisioning). See [AWS_SETUP_GUIDE.md](AWS_SETUP_GUIDE.md) |
-| M5 | Premium 3D Smart Boarding Navigator | Not started | Add train/coach/seat model, AC-3T data-driven coach layout, 2D fallback, boarding confirmation integrated with journey state |
+| M5 | Premium 3D Smart Boarding Navigator | **Done** | Data-driven formation, procedural 3D train and AC 3 Tier cutaway, booked coach focus, accessible 2D plan, booking + explicit boarding confirmation updating journey state and suppressing obsolete alerts; verified and committed. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) |
 | M6 | Context-aware AI travel companion | Not started | Provider abstraction + Bedrock evaluation + deterministic fallback + 8 backend tools + structured UI actions + multilingual |
 | M7 | Premium UI/UX and accessibility | Partially addressed in M2 (new profile views follow existing design system, keyboard controls, no overflow on tested routes); full Winter Midnight redesign not started | |
 | M8 | Final packaging and submission | Partially addressed (M2 docs/evidence); full package pending | |

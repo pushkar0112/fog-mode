@@ -1,6 +1,6 @@
 # Fog Mode — Development Status
 
-Last updated: 2026-12-19 · Branch: `m2-personalised-intelligence` · Baseline checkpoint: `main` `d7c76e3`
+Last updated: 2026-12-19 · Branch: `m3-rescue-mode` · Baseline checkpoint: `main` `d7c76e3`
 
 ## Completed in this pass
 
@@ -152,11 +152,10 @@ Docs/evidence:
 - Baseline: `main` commit `d7c76e3` (“chore: M1 baseline checkpoint …”)
 - M2 commit on branch `m2-personalised-intelligence` (see `git log`).
 
-## Not yet completed (M3–M8)
+## Not yet completed (M6–M8)
 
-M3 Rescue Mode, M4 AWS execution/verification, M5 3D boarding navigator, M6 AI companion, full M7
-Winter Midnight redesign/accessibility audit, and M8 final packaging remain. See
-[MASTER_EXECUTION_PLAN.md](MASTER_EXECUTION_PLAN.md) and [HANDOVER.md](HANDOVER.md).
+M6 AI companion, full M7 Winter Midnight redesign/accessibility audit, and M8 final packaging remain.
+See [MASTER_EXECUTION_PLAN.md](MASTER_EXECUTION_PLAN.md) and [HANDOVER.md](HANDOVER.md).
 
 ## M3 — Intelligent Rescue Mode (Done)
 
@@ -254,3 +253,68 @@ Winter Midnight redesign/accessibility audit, and M8 final packaging remain. See
   controlled first deployment, smoke test, rollback, cost/security notes).
 - No AWS credentials exist here and no resources were provisioned or deployed. `sam local invoke`
   was not run (needs Docker Lambda image pull and a reachable HTTPS backend).
+
+## M5 — Smart Boarding Navigator (Done)
+
+**Core behaviour**
+
+- Data-driven illustrative train formation per leg (locomotive, coaches labelled B1–B4, pantry and
+  luggage vehicles where configured), shown as an illustrative model. Platform stopping positions
+  are never invented; the 2D plan states "Platform stopping position unknown".
+- Booking per leg: supported class `3A` (AC 3 Tier) only, coach `B1`–`B4`, berth `1`–`64`.
+  Unsupported classes or trains show a clear reason. Bookings are stored on the journey leg
+  (`booking_class`, `booking_coach`, `booking_seat`, `booking_reference`, `boarding_confirmed_at`).
+- Explicit boarding confirmation (`confirm=true` required): marks the leg boarded, sets journey
+  monitoring to `completed` when the final leg is confirmed, and suppresses obsolete delay alerts
+  and connection alerts for the boarded leg. Replanning (M3) clears booking fields.
+- Illustrative 64-berth AC 3 Tier layout: 8 bays × 6 bay berths (lower/middle/upper) + 8 side
+  berths (side lower/upper), with an illustrative entrance-to-berth path. Labelled as simulated in
+  the API, the scene and the 2D plan.
+
+**Frontend**
+
+- `/journeys/[id]/boarding` — Smart Boarding Navigator page, linked from the journey detail page
+  ("Smart boarding").
+- Procedural 3D scene (`components/boarding/boarding-scene.tsx`, R3F/drei/three, client-only,
+  dynamic import): locomotive, coaches, doors, windows, wheels, bogies, track and platform; orbit
+  controls; "Focus booked coach" smooth camera animation; booked coach highlight; interior
+  cutaway with berth slabs, booked berth highlight and animated entrance path; canvas-text labels
+  with auto-fit text; reduced-motion support; WebGL detection with automatic 2D fallback.
+- Accessible 2D plan (`components/boarding/coach-plan-2d.tsx`): formation strip, 8-bay berth grid,
+  selected/booked berth highlight, path text and illustrative notices; usable without WebGL and
+  readable by screen readers.
+- Booking form with berth grid 1–64, save booking, explicit confirmation step, leg tabs, toasts,
+  sticky scene panel on desktop, mobile-first layout.
+- E2E: `frontend/e2e/boarding.spec.ts` and `frontend/e2e/boarding.mobile.spec.ts` (2 tests passed).
+
+**API additions**
+
+- `GET /api/v1/journeys/{id}/boarding`
+- `PUT /api/v1/journeys/{id}/legs/{leg_id}/booking`
+- `POST /api/v1/journeys/{id}/legs/{leg_id}/boarding/confirm`
+
+**Verification executed**
+
+- Backend: **175 passed** (170 + 5 in `tests/test_boarding.py`), Ruff clean.
+- Frontend: `tsc --noEmit` clean, ESLint clean, production build passed, 40 unit tests passed.
+- Migration `f6a7b8c9d0e1_boarding` fresh DB `fogmode_m5_verify`: upgrade → check → downgrade →
+  upgrade passed.
+- E2E on `fogmode_e2e`: 2 passed (desktop workflow and 390 px mobile viewport).
+- Screenshots in `docs/evidence/m5-boarding-*.png` inspected; visual defects (exterior framing,
+  clipped interior label, empty scrolled column, leftover toast) fixed and re-captured.
+
+**Evidence**
+
+- `docs/evidence/m5-boarding-exterior.png`, `m5-boarding-focus.png`, `m5-boarding-interior.png`,
+  `m5-boarding-plan2d.png`, `m5-boarding-confirm.png`, `m5-boarding-confirmed.png`,
+  `m5-boarding-mobile.png`.
+
+**Remaining gaps**
+
+- Real coach geometry and berth availability are not available from data sources; the layout is
+  explicitly illustrative.
+- No AI provider credentials: M6 must implement provider abstraction and deterministic fallback.
+
+**Git checkpoint**
+
+- M3 commit `4a54a25`, M4 commit `326681e`, M5 commit on branch `m3-rescue-mode` (see `git log`).

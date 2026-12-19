@@ -292,3 +292,29 @@ summaries include `transfer_profile` (id, name, type, origin, flags).
   arrival, unreachable alternative, or cancelled alternative. Returns `journey`, `replan`,
   `notifications_created`, `ticket_disclaimer`. Never books a ticket.
 - `GET /api/v1/journeys/{id}/rescue/active-replan` — latest confirmed replan.
+
+## M5 Smart Boarding Navigator endpoints
+
+All endpoints require an active journey owned by the caller (`404` for foreign journeys).
+
+- `GET /api/v1/journeys/{id}/boarding` — `journey_id`, `train_number`, `supported_classes`
+  (`3A` only), `legs[]` with `leg_id`, `sequence`, `train_number`, `from_station`, `to_station`,
+  `status`, `supported`, `unsupported_reason`, `formation` (`vehicles[]` with `id`, `position`,
+  `kind` (`locomotive` | `coach` | `pantry` | `luggage`), `label`, `travel_class`, `supported`,
+  `is_illustrative`, `booking`), `layout` (illustrative 64-berth AC 3 Tier: 8 bays × 6 bay berths
+  + 8 side berths; `level` = `lower` | `middle` | `upper` | `side_lower` | `side_upper`, `kind` =
+  `bay` | `side`, `position {x,y,z}`, door at `x=-7.6`), `booking` (`id`, `class_code`,
+  `coach`, `berth_number`, `berth`, `status` `saved` | `confirmed`, `confirmed_at`) or null.
+- `PUT /api/v1/journeys/{id}/legs/{leg_id}/booking` — body `{class_code, coach, berth_number}`.
+  Validates supported class `3A`, coach `B1`–`B4`, berth `1`–`64`. Saving replaces the leg booking
+  details and clears any previous confirmation for that leg. Returns the updated boarding overview.
+- `POST /api/v1/journeys/{id}/legs/{leg_id}/boarding/confirm` — body `{confirm: true}`. `422
+  confirmation_required` without explicit confirmation. Sets `boarding_confirmed_at`, marks the leg
+  `boarded`, sets journey `monitoring_state` to `completed` when the final leg is confirmed, and
+  suppresses obsolete delay and connection alerts for the boarded leg. Returns `leg`, `booking`,
+  `journey`, `notifications_suppressed`, `message`.
+
+Leg objects in journey responses now include `booking_class`, `booking_coach`, `booking_seat`,
+`booking_reference`, `boarding_confirmed_at`. Replanning (M3) clears these fields.
+
+Never claims real coach geometry, real berth availability, or platform stopping positions.

@@ -208,6 +208,9 @@ class NotificationService:
     ) -> Notification | None:
         if not user.delay_alerts:
             return None
+        if getattr(leg, "boarding_confirmed_at", None) is not None:
+            # Passenger has boarded this train; further delay alerts are obsolete.
+            return None
         if new_delay <= old_delay or (new_delay - old_delay) < 1:
             return None
         increase = new_delay - old_delay
@@ -253,6 +256,9 @@ class NotificationService:
     ) -> list[Notification]:
         created: list[Notification] = []
         for analysis in current:
+            if getattr(analysis.to_leg, "boarding_confirmed_at", None) is not None:
+                # Boarding for the onward train is confirmed; connection alerts are obsolete.
+                continue
             key = (analysis.from_leg_id, analysis.to_leg_id)
             prev = previous.get(key)
             previous_level = prev.risk_level if prev else RiskLevel.SAFE.value
@@ -394,6 +400,8 @@ class NotificationService:
         created: list[Notification] = []
         for analysis in analyses:
             if not analysis.is_data_stale:
+                continue
+            if getattr(analysis.to_leg, "boarding_confirmed_at", None) is not None:
                 continue
             notification = self.create(
                 user=user,
