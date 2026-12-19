@@ -5,6 +5,9 @@ import type {
   AnalyzeResponse,
   BoardingConfirmResult,
   BoardingOverview,
+  CompanionMessagePayload,
+  CompanionMeta,
+  CompanionReply,
   DashboardSummary,
   DemoStatus,
   CompareConnectionsRequest,
@@ -86,6 +89,12 @@ export const api = {
   alternatives: (id: string) => request<AlternativesResponse>(`/journeys/${id}/alternatives`),
   rescue: (id: string) => request<RescueState>(`/journeys/${id}/rescue`),
   boarding: (id: string) => request<BoardingOverview>(`/journeys/${id}/boarding`),
+  companionMeta: () => request<CompanionMeta>("/companion/meta"),
+  companionMessage: (payload: CompanionMessagePayload) =>
+    request<CompanionReply>("/companion/messages", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   setBooking: (
     journeyId: string,
     legId: string,

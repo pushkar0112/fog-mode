@@ -146,3 +146,27 @@ levels. M3–M8 are not implemented yet; see [HANDOVER.md](HANDOVER.md).
 - Simulated-data labelling: page shows “Simulated visuals” notice, “ILLUSTRATIVE” scene labels and
   “Platform stopping position unknown” on the 2D plan. No real coach geometry or platform stopping
   positions are claimed.
+
+## M6 verification evidence
+
+- Backend: **182 passed** (`pytest -q -p no:logging`), Ruff clean (includes 7 new tests in
+  `tests/test_companion.py`).
+- Frontend: `npx next typegen` then `npx tsc --noEmit` clean, `npm run lint` clean,
+  `npm run build` passed with the companion panel and `/journeys/[id]/boarding` route,
+  `npm test` 40 passed.
+- E2E on `fogmode_e2e` (API 18100, web 13100):
+  - `companion.spec.ts`: **2 passed** — deterministic reply from real risk data with provider
+    labelled “Deterministic assistant (no AI model connected)”; train status reply names FM1001;
+    no-booking case offers the honest “Open 3D boarding navigator” action and navigates to boarding;
+    with a saved booking (B2, berth 20) the “Show berth 20 in 3D cutaway” action navigates to
+    `/journeys/{id}/boarding?...coach=B2&berth=20&view=interior` and the boarding page shows
+    “Berth 20”; delayed journey (Rescue Mode active) proposes a replan action, the journey stays
+    on FM2001 until the passenger confirms, then the onward train changes and “Replan confirmed”
+    appears.
+  - `boarding.spec.ts` + `boarding.mobile.spec.ts`: **2 passed** with the boarding query-parameter
+    highlight behaviour (`leg`, `coach`, `berth`, `view`).
+- Voice/TTS is not implemented and is reported as unsupported (`voice_supported: false`); no
+  untested voice claim is made.
+- Cross-user isolation, prompt-injection handling, unsupported-language rejection (kn/ta/fr → 422)
+  and Bedrock fallback (unavailable → `bedrock_unavailable`; empty response → `empty_model_response`)
+  verified by `tests/test_companion.py`.

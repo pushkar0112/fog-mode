@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import {
   ArrowLeft,
@@ -42,6 +42,8 @@ const BoardingScene = dynamic(
 );
 
 type StageView = "exterior" | "interior" | "plan2d";
+
+const SUPPORTED_COACHES = ["B1", "B2", "B3", "B4"];
 
 const FALLBACK_LEVELS = ["lower", "middle", "upper", "lower", "middle", "upper", "lower", "upper"] as const;
 
@@ -96,6 +98,17 @@ function useWebGLSupport(): boolean | null {
 export default function BoardingPage() {
   const params = useParams<{ id: string }>();
   const id = params.id;
+  const searchParams = useSearchParams();
+  const queryLeg = searchParams.get("leg");
+  const queryCoachRaw = (searchParams.get("coach") ?? "").trim().toUpperCase();
+  const queryCoach = SUPPORTED_COACHES.includes(queryCoachRaw) ? queryCoachRaw : undefined;
+  const queryBerthRaw = searchParams.get("berth") ?? "";
+  const queryBerthValue = /^\d{1,2}$/.test(queryBerthRaw) ? Number(queryBerthRaw) : null;
+  const queryBerth =
+    queryBerthValue !== null && queryBerthValue >= 1 && queryBerthValue <= 64
+      ? queryBerthValue
+      : null;
+  const queryView = searchParams.get("view");
   const { toast } = useToast();
   const { mutate: globalMutate } = useSWRConfig();
   const { data, error, isLoading, mutate } = useSWR<BoardingOverview>(
@@ -107,9 +120,18 @@ export default function BoardingPage() {
     coach?: string;
     berth?: number | null;
     dirty: boolean;
-  }>({ dirty: false });
-  const [view, setView] = useState<StageView>("exterior");
-  const [focusSignal, setFocusSignal] = useState(0);
+  }>(() => ({
+    legId: queryLeg ?? undefined,
+    coach: queryCoach,
+    berth: queryBerth,
+    dirty: Boolean(queryCoach || queryBerth !== null),
+  }));
+  const [view, setView] = useState<StageView>(() =>
+    queryView === "interior" || queryView === "plan2d" ? queryView : "exterior",
+  );
+  const [focusSignal, setFocusSignal] = useState(() =>
+    queryCoach && queryView !== "interior" ? 1 : 0,
+  );
   const [busy, setBusy] = useState<"save" | "confirm" | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const reducedMotion = useReducedMotion();

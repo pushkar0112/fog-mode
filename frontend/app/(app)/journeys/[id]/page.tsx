@@ -43,6 +43,7 @@ import { ConnectionCard } from "@/components/risk/connection-card";
 import { LegTimeline } from "@/components/journeys/leg-timeline";
 import { JourneyProfileCard } from "@/components/personalisation/journey-profile-card";
 import { RescuePanel } from "@/components/rescue/rescue-panel";
+import { CompanionPanel } from "@/components/companion/companion-panel";
 
 export default function JourneyDetailPage() {
   const params = useParams<{ id: string }>();
@@ -782,6 +783,7 @@ export default function JourneyDetailPage() {
           </div>
         </aside>
       </div>
+      <CompanionPanel journeyId={journey.id} onChanged={revalidateAll} />
     </div>
   );
 }
