@@ -170,3 +170,26 @@ owner must configure. Tools: `backend/.venv/Scripts/aws`, `sam`, `cfn-lint`. No 
 created. Remaining cloud work is owner-owned: credentials, Secrets Manager HMAC secret, HTTPS
 backend, deploy with `ScheduleState=DISABLED`, subscribe SNS, then enable the schedule after smoke
 tests.
+
+## M5 status (completed)
+
+Branch `m3-rescue-mode`. Booking fields on `journey_legs` via migration
+`backend/alembic/versions/f6a7b8c9d0e1_boarding.py`. Key modules:
+`backend/app/services/boarding.py`, `backend/app/api/v1/boarding.py`,
+`backend/app/schemas/boarding.py`, `backend/tests/test_boarding.py`,
+`frontend/app/(app)/journeys/[id]/boarding/page.tsx`,
+`frontend/components/boarding/boarding-scene.tsx`,
+`frontend/components/boarding/coach-plan-2d.tsx`, `frontend/e2e/boarding.spec.ts`,
+`frontend/e2e/boarding.mobile.spec.ts`.
+
+Endpoints: `GET /api/v1/journeys/{id}/boarding`,
+`PUT /api/v1/journeys/{id}/legs/{leg_id}/booking`,
+`POST /api/v1/journeys/{id}/legs/{leg_id}/boarding/confirm`.
+
+Notes:
+- Supported class is `3A` only; coaches `B1`–`B4`; berths `1`–`64`. Layout is illustrative.
+- Confirmation requires `confirm=true`; confirms clear obsolete alerts for the boarded leg.
+- Replanning (M3) clears all booking fields.
+- E2E database `fogmode_e2e` was migrated to the M5 schema (recreate/migrate/seed if reset).
+- Next: M6 AI companion (provider abstraction, deterministic fallback, backend tools, validated UI
+  actions, multi-language), then M7 Winter Midnight UI and M8 packaging.

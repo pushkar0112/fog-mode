@@ -119,3 +119,30 @@ levels. M3–M8 are not implemented yet; see [HANDOVER.md](HANDOVER.md).
 - `cfn-lint infrastructure/aws/template.yaml` passed. Staging templates show only advisory warnings.
 - `pytest tests/test_aws_integration.py`: 19 passed.
 - Cloud deployment not run: no AWS credentials and no approval to create chargeable resources.
+
+## M5 verification evidence
+
+- Backend: **175 passed** (`pytest -q -p no:logging`), Ruff clean (includes 5 new tests in
+  `tests/test_boarding.py`).
+- Frontend: `npx tsc --noEmit` clean, `npm run lint` clean, `npm run build` passed with the new
+  `/journeys/[id]/boarding` route, `npm test` 40 passed.
+- Migration `f6a7b8c9d0e1_boarding` on fresh DB `fogmode_m5_verify`: `upgrade head` → `alembic check`
+  (“No new upgrade operations detected.”) → `downgrade -1` → `upgrade head` passed.
+- E2E on `fogmode_e2e` (API 18100, web 13100): `boarding.spec.ts` + `boarding.mobile.spec.ts`
+  **2 passed**. Covers: booking form defaults and disabled interior before booking, WebGL canvas
+  visible, save booking B2 berth 20, focus booked coach, interior cutaway toggle, accessible 2D plan
+  with bay labels and entrance-to-berth path, explicit confirm step, persisted booking fields
+  (`3A`, `B2`, berth 20, confirmation timestamp) through the API, leg switching resets form, and a
+  390 px mobile viewport showing the 2D plan without overflow.
+- Screenshots inspected: `m5-boarding-exterior.png` (whole illustrative train centred with margin),
+  `m5-boarding-focus.png` (booked coach highlighted and labelled), `m5-boarding-interior.png`
+  (cutaway with readable illustrative labels and booked berth), `m5-boarding-plan2d.png`,
+  `m5-boarding-confirm.png` and `m5-boarding-confirmed.png` (sticky plan stays visible beside the
+  confirmation card), `m5-boarding-mobile.png`.
+- Visual defects found and fixed during inspection: exterior camera cropped the train ends → camera
+  pulled back and lowered, target lowered; interior entrance label clipped at left edge → moved
+  inward; confirmation screenshots showed an empty left column → scene panel made sticky on xl
+  screens; leftover “Journey created” toast over the first screenshot → dismissed before capture.
+- Simulated-data labelling: page shows “Simulated visuals” notice, “ILLUSTRATIVE” scene labels and
+  “Platform stopping position unknown” on the 2D plan. No real coach geometry or platform stopping
+  positions are claimed.

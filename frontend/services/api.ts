@@ -3,6 +3,8 @@ import type {
   AlternativesResponse,
   AnalyzeRequest,
   AnalyzeResponse,
+  BoardingConfirmResult,
+  BoardingOverview,
   DashboardSummary,
   DemoStatus,
   CompareConnectionsRequest,
@@ -83,6 +85,21 @@ export const api = {
   journeyRisk: (id: string) => request<JourneyRisk>(`/journeys/${id}/risk`),
   alternatives: (id: string) => request<AlternativesResponse>(`/journeys/${id}/alternatives`),
   rescue: (id: string) => request<RescueState>(`/journeys/${id}/rescue`),
+  boarding: (id: string) => request<BoardingOverview>(`/journeys/${id}/boarding`),
+  setBooking: (
+    journeyId: string,
+    legId: string,
+    payload: { travel_class: string; coach: string; berth_number: number },
+  ) =>
+    request<BoardingOverview>(`/journeys/${journeyId}/legs/${legId}/booking`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  confirmBoarding: (journeyId: string, legId: string, confirm: boolean) =>
+    request<BoardingConfirmResult>(
+      `/journeys/${journeyId}/legs/${legId}/boarding/confirm`,
+      { method: "POST", body: JSON.stringify({ confirm }) },
+    ),
   replan: (id: string, payload: { analysis_id: string; alternative_id: string; confirm: boolean }) =>
     request<ReplanResponse>(`/journeys/${id}/rescue/replan`, {
       method: "POST",
