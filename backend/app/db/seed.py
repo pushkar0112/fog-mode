@@ -25,6 +25,7 @@ from app.models import (
     Train,
     TrainStatusSnapshot,
     TrainStop,
+    TransferProfile,
     User,
 )
 from app.schemas.journey import JourneyCreate, JourneyLegCreate
@@ -369,6 +370,45 @@ def upsert_trains(db: Session, stations: dict[str, Station]) -> list[Train]:
     return trains
 
 
+def ensure_demo_profiles(db: Session, user: User) -> list[TransferProfile]:
+    """Create two editable demo transfer profiles (neither is the default)."""
+    definitions = [
+        {
+            "name": "Passenger A · Standard transfer",
+            "profile_type": "individual",
+            "walking_minutes": 12,
+            "boarding_allowance_minutes": 10,
+            "safety_buffer_minutes": 8,
+            "notes": "Demo profile A: 12 min walking requirement. Edit any value.",
+        },
+        {
+            "name": "Passenger B · Slower walk with luggage",
+            "profile_type": "heavy_luggage",
+            "walking_minutes": 30,
+            "boarding_allowance_minutes": 10,
+            "safety_buffer_minutes": 8,
+            "heavy_luggage": True,
+            "notes": "Demo profile B: 30 min walking requirement with heavy luggage.",
+        },
+    ]
+    profiles: list[TransferProfile] = []
+    for definition in definitions:
+        existing = db.scalar(
+            select(TransferProfile).where(
+                TransferProfile.user_id == user.id,
+                TransferProfile.name == definition["name"],
+            )
+        )
+        if existing is None:
+            existing = TransferProfile(user_id=user.id, **definition)
+            db.add(existing)
+        profiles.append(existing)
+    db.commit()
+    for profile in profiles:
+        db.refresh(profile)
+    return profiles
+
+
 def clear_demo_state(db: Session, user: User, trains: list[Train]) -> None:
     db.execute(delete(Notification).where(Notification.user_id == user.id))
     db.execute(delete(Journey).where(Journey.user_id == user.id))
@@ -427,6 +467,7 @@ def seed() -> None:
         trains = upsert_trains(db, stations)
         db.commit()
         clear_demo_state(db, user, trains)
+        ensure_demo_profiles(db, user)
 
         scenarios = [
             ("A", "Safe connection", 0),

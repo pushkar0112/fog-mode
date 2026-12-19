@@ -21,6 +21,7 @@ from app.models import (
     TrainStatusSnapshot,
     User,
 )
+from app.services.personalisation import resolve_journey_profile, resolve_requirements
 from app.services.risk_engine.types import ConnectionRiskContext
 from app.services.train_data.base import TrainDataProvider
 from app.services.train_data.mock import MockTrainDataProvider
@@ -304,6 +305,19 @@ class TrainDataService:
             from_runtime.to_platform,
             to_runtime.from_platform,
         )
+        profile, profile_origin = resolve_journey_profile(self.db, journey, user)
+        requirements = resolve_requirements(
+            profile=profile,
+            provider_walking_minutes=transfer.minutes,
+            provider_transfer_source=transfer.source,
+            user_safety_buffer_minutes=(
+                user.safety_buffer_minutes if user is not None else None
+            ),
+            default_boarding_allowance_minutes=settings.risk_boarding_cutoff_minutes,
+            default_safety_buffer_minutes=settings.risk_safety_buffer_minutes,
+        )
+        personalisation = requirements.to_dict()
+        personalisation["profile_origin"] = profile_origin
 
         # An onward train that is itself delayed gives the passenger more time.
         # Use the estimated departure when it is known, otherwise scheduled.
@@ -338,14 +352,10 @@ class TrainDataService:
             first_train_scheduled_arrival=from_leg.scheduled_arrival,
             first_train_estimated_arrival=from_runtime.estimated_arrival,
             connecting_scheduled_departure=applicable_departure,
-            boarding_cutoff_minutes=settings.risk_boarding_cutoff_minutes,
-            platform_transfer_minutes=transfer.minutes,
-            transfer_source=transfer.source,
-            safety_buffer_minutes=float(
-                user.safety_buffer_minutes
-                if user is not None
-                else settings.risk_safety_buffer_minutes
-            ),
+            boarding_cutoff_minutes=requirements.boarding_allowance_minutes,
+            platform_transfer_minutes=requirements.walking_minutes,
+            transfer_source=requirements.walking_source,
+            safety_buffer_minutes=float(requirements.safety_buffer_minutes),
             from_platform=from_runtime.to_platform,
             to_platform=to_runtime.from_platform,
             data_captured_at=captured,
@@ -355,6 +365,7 @@ class TrainDataService:
             first_train_cancelled=from_runtime.is_cancelled,
             connecting_train_cancelled=to_runtime.is_cancelled,
             now=now,
+            personalisation=personalisation,
         )
         return context, transfer
 

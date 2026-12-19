@@ -183,3 +183,52 @@ analysis also persists its `inputs` and `breakdown`, including:
 ```
 
 The UI renders this in **Why this result?** on each connection card.
+
+## Personalised connection intelligence (M2)
+
+The formula is unchanged, but the inputs can now come from a passenger transfer profile
+(`backend/app/services/personalisation.py`):
+
+```text
+available_time           = connecting_departure - incoming_estimated_arrival
+personalised_required    = walking_requirement + boarding_allowance + safety_buffer
+remaining_margin         = available_time - personalised_required
+                         = (available_time - boarding_allowance) - (walking + safety)
+```
+
+- `walking_requirement`: profile value (source `profile_walking_estimate`) **replaces** the provider
+  platform transfer estimate. It is never added to it.
+- `boarding_allowance`: profile value, else `RISK_BOARDING_CUTOFF_MINUTES` (default 10).
+- `safety_buffer`: profile value, else the passenger's saved safety buffer, else system default (8).
+- Each component is counted once. `required_transfer_minutes` keeps its M1 meaning (walking +
+safety); `personalised_required_minutes` is walking + boarding + safety and equals
+  `available_transfer_minutes - connection_buffer_minutes`.
+
+Additional fields in `breakdown.calculation` and `breakdown.delay_tolerance`:
+
+- `personalised_required_minutes`, `remaining_margin_minutes`, `walking_requirement_minutes`,
+  `boarding_allowance_minutes`.
+- `additional_delay_tolerance_minutes = max(0, remaining_margin)` for usable connections, `0` for
+  `MISSED`/`UNKNOWN`. It assumes the onward train departs as currently estimated.
+- `delay_tolerance_before_high_risk_minutes = max(0, remaining_margin - high_risk_threshold)` for
+  usable connections, `0` for `MISSED`/`UNKNOWN`.
+- `breakdown.personalisation` records profile identity, origins (`profile`, `provider`,
+  `user_preference`, `system_default`), provider estimate that was overridden, flags (tips only)
+  and explanation lines.
+
+Flags such as travelling with children, an elderly companion, heavy luggage, reduced mobility or
+wheelchair assistance are planning information only. They never infer mobility and never change the
+numbers automatically.
+
+### Signature demonstration (backend result)
+
+Same train and 45-minute delay: arrival 11:30 → estimated 12:15, connecting departure 13:00
+(available 45 min).
+
+| Passenger | Walking | Boarding | Safety | Required | Margin | Verdict | Extra delay tolerated |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A | 12 | 10 | 8 | 30 | +15 | `CAUTION` | 15 (10 before High risk) |
+| B | 30 | 10 | 8 | 48 | −3 | `HIGH_RISK` | 0 |
+
+`POST /api/v1/connections/compare` runs both through `evaluate_connection`; `/profiles` displays the
+result.

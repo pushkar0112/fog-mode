@@ -1,0 +1,159 @@
+# Fog Mode — Development Status
+
+Last updated: 2026-12-19 · Branch: `m2-personalised-intelligence` · Baseline checkpoint: `main` `d7c76e3`
+
+## Completed in this pass
+
+### M2 — Personalised Connection Intelligence (Done)
+
+**Core behaviour**
+
+- New `transfer_profiles` table (per passenger): name, traveller description (`profile_type`),
+  optional `walking_minutes`, `boarding_allowance_minutes`, `safety_buffer_minutes`, planning flags
+  (children, elderly companion, heavy luggage, reduced mobility, wheelchair assistance), notes,
+  `is_default`. Bounds enforced by Pydantic and database check constraints. One default per passenger
+  enforced by a partial unique index (`uq_transfer_profiles_user_default`).
+- `journeys.transfer_profile_id` (nullable, `ON DELETE SET NULL`). Effective profile priority:
+  journey assignment → passenger default profile → provider estimate + saved safety preference.
+- Transfer resolution (`backend/app/services/personalisation.py`):
+  - Walking requirement: profile value **replaces** the provider estimate; values are never added.
+  - Boarding allowance: profile value or system default (`RISK_BOARDING_CUTOFF_MINUTES`, default 10).
+  - Safety buffer: profile value → saved user preference → system default.
+  - Each component is counted once. `Required = walking + boarding allowance + safety buffer`.
+  - Explanations record the origin of each value and planning tips for flags. Flags never set
+    mobility or change numbers automatically.
+- Deterministic risk engine now records:
+  - `available_transfer_minutes`, `personalised_required_minutes` (walking + boarding + safety),
+    `remaining_margin_minutes` (= connection buffer), `additional_delay_tolerance_minutes`,
+    `delay_tolerance_before_high_risk_minutes`, walking/boarding/safety components, origin metadata.
+  - Extra delay tolerance is `max(0, margin)` for usable connections and `0` for `MISSED`/`UNKNOWN`.
+    It assumes the onward train departs as currently estimated (stated in every breakdown).
+- Existing formula unchanged: `buffer = (available - boarding) - (walking + safety)`, which equals
+  `available - (walking + boarding + safety)`.
+
+**Signature demonstration (verified on the live API through the web proxy)**
+
+| | Passenger A | Passenger B |
+| --- | --- | --- |
+| Incoming delay | 45 min | 45 min |
+| Available time | 45 min | 45 min |
+| Walking requirement | 12 min | 30 min |
+| Boarding allowance | 10 min | 10 min |
+| Safety buffer | 8 min | 8 min |
+| Personalised required | 30 min | 48 min |
+| Remaining margin | **+15 min** | **−3 min** |
+| Extra delay tolerated | 15 min (10 min before High risk) | 0 min |
+| Backend verdict | **Caution** | **High risk** |
+
+Both results are produced by `evaluate_connection` through `POST /api/v1/connections/compare`.
+
+**API additions**
+
+- `GET /api/v1/transfer-profiles`
+- `POST /api/v1/transfer-profiles`
+- `PUT /api/v1/transfer-profiles/{id}`
+- `POST /api/v1/transfer-profiles/{id}/default`
+- `DELETE /api/v1/transfer-profiles/{id}`
+- `GET /api/v1/journeys/{id}/transfer-profile`
+- `PUT /api/v1/journeys/{id}/transfer-profile` (assign/clear and recalculate)
+- `POST /api/v1/connections/compare` (multi-passenger comparison, real engine)
+- Connection analysis responses (`/journeys/{id}`, `/journeys/{id}/refresh`, `/journeys/{id}/risk`,
+  `/connections/analyze`) now include walking/boarding/personalised required/margin/tolerance fields
+  and a `personalisation` block; journey summaries include `transfer_profile`.
+
+**Frontend additions**
+
+- `/profiles` — transfer profile manager (create, edit, delete, set default) plus the live passenger
+  comparison demonstration.
+- Journey detail — “Transfer profile” card with selector; selecting a profile assigns it and
+  recalculates the journey immediately.
+- Connection card — shows Available time, Personalised required, Remaining margin, Extra delay
+  tolerated, component origins, calculation and “Where these values come from”.
+- Navigation includes “Transfer profile”.
+
+**Seed data**
+
+- Two editable demo profiles for the demo passenger (Passenger A: 12 min walking; Passenger B:
+  30 min walking with heavy luggage). Neither is default, so existing seeded journeys keep the M1
+  baseline until a profile is assigned.
+
+**Modified / added files**
+
+Backend:
+- `backend/app/core/constants.py`
+- `backend/app/models/__init__.py`
+- `backend/alembic/versions/d4e5f6a7b8c9_personalised_transfer_profiles.py` (new)
+- `backend/app/services/personalisation.py` (new)
+- `backend/app/services/risk_engine/types.py`, `engine.py`
+- `backend/app/services/train_data/service.py`, `backend/app/services/monitor.py`
+- `backend/app/schemas/personalisation.py` (new), `connection.py`, `journey.py`
+- `backend/app/api/v1/profiles.py` (new), `connections.py`, `journeys.py`, `router.py`
+- `backend/app/api/serializers.py`
+- `backend/app/db/seed.py`
+- `backend/tests/test_personalisation.py` (new)
+
+Frontend:
+- `frontend/app/(app)/profiles/page.tsx` (new)
+- `frontend/components/personalisation/passenger-comparison.tsx` (new + test)
+- `frontend/components/personalisation/journey-profile-card.tsx` (new)
+- `frontend/components/risk/connection-card.tsx`
+- `frontend/components/layout/app-shell.tsx`
+- `frontend/app/(app)/journeys/[id]/page.tsx`
+- `frontend/lib/personalisation.ts` (new + test)
+- `frontend/services/api.ts`, `frontend/types/api.ts`, `frontend/test/fixtures.ts`
+
+Docs/evidence:
+- `docs/MASTER_EXECUTION_PLAN.md`, `docs/DEVELOPMENT_STATUS.md`, `docs/VERIFICATION_REPORT.md`,
+  `docs/KNOWN_LIMITATIONS.md`, `docs/HANDOVER.md`
+- `docs/ARCHITECTURE.md`, `docs/RISK_ENGINE.md`, `docs/API.md` (M2 sections)
+- `docs/evidence/m2-profiles-desktop.png`, `m2-journey-detail.png`, `m2-journey-profile-b.png`,
+  `m2-profiles-mobile.png`
+
+**Tests executed**
+
+- Backend: `164 passed` (149 baseline + 15 M2), `ruff check` clean.
+- Frontend: `40 passed` (35 baseline + 5 M2), `tsc --noEmit` clean, ESLint clean, `next build` passed
+  with the new `/profiles` route.
+- Migration on fresh DB `fogmode_m2_verify`: `upgrade head` → `alembic check` (“No new upgrade
+  operations detected”) → `downgrade -1` → `upgrade head` all passed.
+- Fresh seed on migrated DB: 10 stations, 10 trains, 5 journeys, 2 profiles.
+- Live smoke: built Next server on `127.0.0.1:3100` with runtime proxy to API on `127.0.0.1:8100`;
+  `/profiles` 200; proxy profile list and comparison returned expected values.
+- Visual: desktop and 390 px mobile screenshots inspected; no horizontal overflow (scrollWidth 375
+  at viewport 390 on `/journeys/[id]` and `/profiles`); profile assignment in the browser changed the
+  journey to “High risk”, margin −3 min, required 48 min, walking 30 min · from profile.
+
+**Evidence**
+
+- `docs/evidence/m2-profiles-desktop.png`
+- `docs/evidence/m2-journey-detail.png`
+- `docs/evidence/m2-journey-profile-b.png`
+- `docs/evidence/m2-profiles-mobile.png`
+
+**Remaining defects / gaps**
+
+- Playwright E2E (11 tests reported by the previous agent) was **not** re-run in this pass. Chromium
+  browser binaries were not installed and time was spent on M2 verification instead.
+- The automatic recalculation after profile changes uses `notify=False` (no new notifications are
+  generated for automatic recalculation, to avoid noise). Explicit journey assignment uses normal
+  notification dedupe.
+- The `/profiles` comparison uses an illustrative timetable (11:30 arrival, 45 min delay, 13:00
+  departure) so the demonstration is deterministic and independent of the seeded journey dates.
+
+**External blockers**
+
+- No AWS credentials/tooling (`aws`, `sam`) are installed on this machine. Cloud execution of M4 is
+  blocked; local/mocked verification remains possible.
+- No AI provider credentials are configured. Bedrock evaluation for M6 will need credentials or a
+  documented fallback.
+
+**Git checkpoint**
+
+- Baseline: `main` commit `d7c76e3` (“chore: M1 baseline checkpoint …”)
+- M2 commit on branch `m2-personalised-intelligence` (see `git log`).
+
+## Not yet completed (M3–M8)
+
+M3 Rescue Mode, M4 AWS execution/verification, M5 3D boarding navigator, M6 AI companion, full M7
+Winter Midnight redesign/accessibility audit, and M8 final packaging remain. See
+[MASTER_EXECUTION_PLAN.md](MASTER_EXECUTION_PLAN.md) and [HANDOVER.md](HANDOVER.md).

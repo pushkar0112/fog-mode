@@ -141,6 +141,19 @@ cd backend
 Environment-aware URL resolution lives in `backend/alembic/env.py`; `alembic.ini` holds the local
 default. Do not commit database URLs containing credentials.
 
+## Transfer profiles (M2)
+
+- `transfer_profiles`: `id`, `user_id` (FK `users`, CASCADE), `name`, `profile_type`, nullable
+  `walking_minutes`, `boarding_allowance_minutes`, `safety_buffer_minutes`, boolean planning flags
+  (`has_children`, `travelling_with_elderly`, `heavy_luggage`, `reduced_mobility`,
+  `wheelchair_assistance`), `is_default`, `notes`, timestamps. Check constraints bound numeric values
+  and profile types; partial unique index `uq_transfer_profiles_user_default` on `user_id` where
+  `is_default` enforces one default per passenger. Migration `d4e5f6a7b8c9`.
+- `journeys.transfer_profile_id`: nullable FK to `transfer_profiles` with `ON DELETE SET NULL`,
+  indexed. `NULL` means use the passenger's default profile or legacy preferences.
+- Profile details for historical analyses are stored in `connection_analyses.breakdown.personalisation`
+  and `inputs.personalisation`; no existing analysis columns were removed.
+
 ## Query patterns
 
 - Journey detail loads legs, stations, trains and the newest analyses with `selectinload` to avoid

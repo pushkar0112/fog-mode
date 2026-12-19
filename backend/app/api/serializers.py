@@ -21,6 +21,7 @@ from app.models import (
     Train,
 )
 from app.services.monitor import latest_analyses
+from app.services.personalisation import profile_brief, resolve_journey_profile
 from app.services.train_data.service import LegRuntime, TrainDataService
 
 RISK_LABELS = {
@@ -119,9 +120,43 @@ def alternative_out(alternative: AlternativeRecommendation) -> dict:
     }
 
 
+def _personalised_fields(analysis: ConnectionAnalysis, thresholds: dict) -> dict:
+    breakdown = analysis.breakdown or {}
+    calc = breakdown.get("calculation", {}) or {}
+    data = breakdown.get("data", {}) or {}
+    walking = analysis.transfer_minutes
+    boarding = float(analysis.boarding_cutoff_minutes)
+    safety = float(analysis.safety_buffer_minutes)
+    required = calc.get("personalised_required_minutes")
+    if required is None and walking is not None:
+        required = round(walking + boarding + safety, 1)
+    margin = analysis.connection_buffer_minutes
+    blocked = analysis.risk_level in {RiskLevel.MISSED.value, RiskLevel.UNKNOWN.value}
+    tolerance = calc.get("additional_delay_tolerance_minutes")
+    if tolerance is None:
+        tolerance = 0.0 if (blocked or margin is None) else max(0.0, round(margin, 1))
+    high_risk = float(thresholds.get("high_risk_buffer_minutes", 5.0))
+    before_high_risk = calc.get("delay_tolerance_before_high_risk_minutes")
+    if before_high_risk is None:
+        before_high_risk = (
+            0.0 if (blocked or margin is None) else max(0.0, round(margin - high_risk, 1))
+        )
+    return {
+        "walking_requirement_minutes": walking,
+        "boarding_allowance_minutes": boarding,
+        "personalised_required_minutes": required,
+        "remaining_margin_minutes": margin,
+        "additional_delay_tolerance_minutes": tolerance,
+        "delay_tolerance_before_high_risk_minutes": before_high_risk,
+        "personalisation": breakdown.get("personalisation") or {},
+        "data_captured_at": data.get("captured_at"),
+    }
+
+
 def analysis_out(analysis: ConnectionAnalysis) -> dict:
     thresholds = analysis.breakdown.get("thresholds", {}) if analysis.breakdown else {}
     inputs = analysis.inputs or {}
+    personalised = _personalised_fields(analysis, thresholds)
     return {
         "id": analysis.id,
         "journey_id": analysis.journey_id,
@@ -141,6 +176,7 @@ def analysis_out(analysis: ConnectionAnalysis) -> dict:
         "boarding_cutoff_minutes": analysis.boarding_cutoff_minutes,
         "transfer_minutes": analysis.transfer_minutes,
         "safety_buffer_minutes": analysis.safety_buffer_minutes,
+        **personalised,
         "uncertainty_minutes": analysis.uncertainty_minutes,
         "data_freshness_seconds": analysis.data_freshness_seconds,
         "is_data_stale": analysis.is_data_stale,
@@ -210,6 +246,9 @@ def journey_summary(
     route_label = (
         f"{legs[0].from_station.city} → {legs[-1].to_station.city}" if legs else "No route"
     )
+    profile, profile_origin = resolve_journey_profile(
+        db, journey, journey.user if journey.user_id else None
+    )
 
     return {
         "id": journey.id,
@@ -232,6 +271,7 @@ def journey_summary(
         "simulated": (
             all(not runtime.is_live for runtime in runtimes) if runtimes else True
         ),
+        "transfer_profile": profile_brief(profile, profile_origin),
         "legs": [
             leg_out(leg, runtimes[index] if index < len(runtimes) else None)
             for index, leg in enumerate(legs)
