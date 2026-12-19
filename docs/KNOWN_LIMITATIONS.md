@@ -1,6 +1,7 @@
 # Fog Mode — Known Limitations
 
-Current status: M2 complete. M3–M8 are not implemented yet.
+Current status: M6 complete (M0–M6 implemented and verified). M7 (Winter Midnight redesign /
+accessibility) and M8 (final packaging) remain partially addressed.
 
 ## Product / data
 
@@ -23,7 +24,8 @@ Current status: M2 complete. M3–M8 are not implemented yet.
   binaries were not installed in the fresh workspace.
 - Docker image builds, Compose runtime and AWS SAM validation were not re-run in this pass.
 - No AWS credentials, `aws` CLI or `sam` CLI were available. No cloud deployment was attempted.
-- No live AI provider is configured or implemented (M6 pending).
+- AI provider (Bedrock) is optional: when credentials are absent the companion uses the labelled
+  deterministic fallback. Voice/TTS is not implemented.
 - Automatic journey recalculation after profile edits/deletes calls `refresh_journey(...,
   notify=False)`) so automatic profile maintenance does not spam notifications. Explicit assignment
   via `PUT /journeys/{id}/transfer-profile` uses normal deduplicated notifications.
@@ -34,8 +36,10 @@ Current status: M2 complete. M3–M8 are not implemented yet.
 - Existing seeded analysis rows created before M2 have no `personalisation` block. The serializer
   derives personalised numbers from stored columns and falls back to empty personalisation detail
   for those older rows. Running a refresh recalculates them with full metadata.
-- M5 boarding navigator, M6 AI companion, M7 full Winter Midnight redesign/simple mode/voice/
-  regional languages, and M8 packaging assets are not built yet.
+- M7 full Winter Midnight redesign, Simple/Advanced modes and a complete accessibility audit are
+  not yet done; the existing UI keeps reduced-motion support and focus-visible outlines.
+- M8 packaging (Docker, Makefile, .env.example, scripts, docs) is present; final submission assets
+  (architecture diagram, demo video) remain optional.
 
 ## Local environment notes
 
