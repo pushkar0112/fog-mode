@@ -95,3 +95,19 @@ Browser: local Chromium preview at `docs/evidence`.
 
 M2 verified at unit, integration, migration, build, live API-through-proxy and visual-desktop/mobile
 levels. M3–M8 are not implemented yet; see [HANDOVER.md](HANDOVER.md).
+
+## M3 verification evidence
+
+- Playwright Chromium installed successfully.
+- E2E full suite (`fogmode_e2e`, API 18100, web 13100): **13 passed** (auth, core ×4, flights ×2,
+  flights mobile, monitoring workflow, Rescue Mode ×2, mobile shell, mobile workflow).
+- Rescue Mode E2E covers: automatic activation after +75 min delay, ranked alternatives with
+  personalised breakdown and data-basis label, explicit confirmation, replan applied, onward leg
+  changed from FM2001 to chosen train, monitoring active, recovery card, rescue API audit record,
+  profile-based requirement `63 min` for a 45-min walking profile, and cleanup.
+- Backend: 170 passed, Ruff clean. Frontend: 40 passed, tsc/lint/build clean.
+- Migration fresh DB `fogmode_m3_verify`: upgrade → check → downgrade → upgrade passed.
+- Visual: `m3-rescue-panel.png` and `m3-rescue-desktop-viewport.png` inspected at 1440 px;
+  `m3-rescue-mobile.png` inspected at 390 px (scrollWidth 375, no overflow). Confirmation state
+  captured in `m3-rescue-confirm.png`.
+- External blockers unchanged: no AWS CLI/SAM/credentials, no AI provider credentials.

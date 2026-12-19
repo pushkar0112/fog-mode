@@ -78,12 +78,81 @@ export interface Alternative {
   estimated_departure: string | null;
   estimated_arrival: string | null;
   transfer_buffer_minutes: number | null;
+  walking_requirement_minutes?: number | null;
+  boarding_allowance_minutes?: number | null;
+  safety_buffer_minutes?: number | null;
+  personalised_required_minutes?: number | null;
+  waiting_minutes?: number | null;
+  additional_transfers?: number;
+  data_basis?: "fresh_running" | "timetable_only" | string;
+  booking_verification_required?: boolean;
+  can_replan?: boolean;
   feasibility: Feasibility;
   rank: number;
   reason: string;
   data_source: string;
   is_live: boolean;
   data_freshness_seconds: number | null;
+}
+
+export interface RescueConnection {
+  analysis: ConnectionAnalysis;
+  message: string;
+  status: string;
+  provider_available: boolean;
+}
+
+export interface ActiveReplan {
+  id: string;
+  journey_id: string;
+  analysis_id: string | null;
+  alternative_train: TrainSummary;
+  from_station: StationBrief;
+  to_station: StationBrief;
+  service_date: string;
+  scheduled_departure: string;
+  scheduled_arrival: string;
+  status: string;
+  reason: string;
+  previous_onward: {
+    train_number?: string;
+    train_name?: string;
+    from_station_code?: string;
+    to_station_code?: string;
+    service_date?: string;
+  };
+  invalidated_booking: {
+    status?: string;
+    cleared_booking_fields?: Record<string, unknown>;
+    message?: string;
+  };
+  confirmed_at: string;
+  ticket_disclaimer: string;
+}
+
+export interface RescueState {
+  journey_id: string;
+  journey_name: string;
+  generated_at: string;
+  activated: boolean;
+  headline: string;
+  summary: string;
+  monitoring_state: MonitoringState;
+  profile: JourneyTransferProfileInfo | null;
+  requirements_source: string;
+  connections: RescueConnection[];
+  active_replan: ActiveReplan | null;
+  ticket_disclaimer: string;
+  ticket_disclaimer_short: string;
+  data_note: string;
+  rules: string[];
+}
+
+export interface ReplanResponse {
+  journey: JourneyDetail;
+  replan: ActiveReplan;
+  notifications_created: number;
+  ticket_disclaimer: string;
 }
 
 export interface RiskCalculation {

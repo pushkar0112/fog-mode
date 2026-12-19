@@ -157,3 +157,85 @@ Docs/evidence:
 M3 Rescue Mode, M4 AWS execution/verification, M5 3D boarding navigator, M6 AI companion, full M7
 Winter Midnight redesign/accessibility audit, and M8 final packaging remain. See
 [MASTER_EXECUTION_PLAN.md](MASTER_EXECUTION_PLAN.md) and [HANDOVER.md](HANDOVER.md).
+
+## M3 — Intelligent Rescue Mode (Done)
+
+**Core behaviour**
+
+- Automatic activation: `GET /api/v1/journeys/{id}/rescue` exposes `activated=true` whenever a latest
+  connection analysis is `high_risk`, `missed`, or has a cancelled leg. The journey detail page
+  renders the Rescue Mode panel automatically without a manual tab.
+- Personalised feasibility: the alternatives engine now receives the same effective requirements
+  as the risk engine (profile walking override replaces the provider transfer estimate; boarding
+  allowance and safety buffer counted once). Each stored alternative records walking, boarding,
+  safety, personalised required minutes, waiting minutes, additional transfers, data basis and
+  feasibility.
+- Ranking: feasible before marginal, then earliest destination arrival, shortest wait, data
+  reliability (fresh running status before timetable-only), largest remaining buffer, earliest
+  departure. One best candidate per train; unreachable candidates are excluded.
+- Reliable data distinctions: `data_basis` is `fresh_running` only when current, non-stale running
+  status exists. Missing, unknown, or stale running status produces `timetable_only` candidates
+  using scheduled times; stale delays are never treated as guaranteed. A cancelled first train or
+  stale arrival yields no alternatives with an explicit explanation.
+- Passenger-confirmed replanning: `POST /api/v1/journeys/{id}/rescue/replan` requires
+  `confirm=true`. The backend checks ownership, latest analysis (rejects stale analysis replay),
+  analysis freshness, current first-train arrival, current alternative buffer against the
+  personalised requirement, and cancellation. It replaces the onward leg train/route/time,
+  clears stored booking fields on that leg, records a `journey_replans` audit row with the replaced
+  train and invalidated booking snapshot, recalculates risk/alternatives, updates monitoring
+  state, and creates recovery + explicit replan notifications.
+- Future monitoring targets the new leg. Old connection alerts remain as history; future cycles and
+  notifications use the replacement train.
+- Honest ticket disclaimer on API and UI: no seat/berth availability, fare, or ticket booking is
+  claimed or performed.
+
+**API additions**
+
+- `GET /api/v1/journeys/{id}/rescue` — activation state, profile used, disrupted connections,
+  ranked alternatives with `data_basis`, `can_replan`, reasons and messages, active replan, rules,
+  ticket disclaimer.
+- `POST /api/v1/journeys/{id}/rescue/replan` — body `{analysis_id, alternative_id, confirm}`;
+  returns updated journey, replan record, notifications created, ticket disclaimer.
+- `GET /api/v1/journeys/{id}/rescue/active-replan`.
+- Connection/alternative responses now include `walking_requirement_minutes`,
+  `boarding_allowance_minutes`, `safety_buffer_minutes`, `personalised_required_minutes`,
+  `waiting_minutes`, `additional_transfers`, `data_basis`, `booking_verification_required`,
+  `can_replan`.
+
+**Frontend additions**
+
+- `components/rescue/rescue-panel.tsx` integrated at the top of the journey detail: midnight panel,
+  risk context, effective profile chip, ranked alternative cards with destination arrival, wait,
+  personalised requirement breakdown, buffer, data-basis chip, explanation, ticket caveat,
+  explicit confirmation step, applied-recovery card, empty/unavailable states, recheck action,
+  expandable ranking rules.
+- `/alternatives` cards show personalisation breakdown, data basis and ticket caveat.
+- `frontend/e2e/rescue.spec.ts` (2 E2E tests): disruption-to-recovery workflow including API state
+  and monitoring verification; profile-based alternative requirement in the journey UI.
+- Playwright config fixed for Windows (`.venv/Scripts/python.exe`, absolute path, `cwd`, optional
+  `DATABASE_URL` pass-through) so the full E2E suite runs on this machine.
+
+**Verification executed**
+
+- Playwright Chromium installed (`chromium-1259`, `chromium_headless_shell-1259`, `ffmpeg-1013`).
+- Full E2E regression on isolated `fogmode_e2e` DB: **13 passed** (11 existing + 2 M3), desktop and
+  mobile projects.
+- Backend: **170 passed** (164 previous + 6 M3), Ruff clean.
+- Frontend: **40 passed**, TypeScript clean, ESLint clean, production build passed.
+- Migration `e5f6a7b8c9d0`: fresh DB upgrade → `alembic check` no drift → downgrade −1 → upgrade
+  passed; seed passed on fresh DB.
+- Profile isolation and propagation tests: other user's default profile does not affect the
+  journey; other user gets 404 for rescue state and replan; profile edit recalculates risk,
+  alternatives and the next background monitoring cycle; profile delete reverts requirements.
+- Evidence: `docs/evidence/m3-rescue-desktop.png`, `m3-rescue-desktop-viewport.png`,
+  `m3-rescue-panel.png`, `m3-rescue-confirm.png`, `m3-rescue-mobile.png`. Desktop and 390 px mobile
+  inspected; no horizontal overflow (375 at 390 viewport).
+
+**Root causes found and fixed during corrective actions**
+
+- E2E could not start on Windows because `playwright.config.ts` invoked `.venv/bin/python`; fixed
+  with platform-specific absolute interpreter and `cwd`.
+- E2E also failed because the E2E DB had not been migrated to the M3 schema and the local
+  PostgreSQL container had stopped; restarted container, recreated/migrated/seeded `fogmode_e2e`.
+- Legacy alternatives test expected the phrase “no running status was supplied”; timetable-only
+  reason text preserves that phrase.

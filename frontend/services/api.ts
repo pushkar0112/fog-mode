@@ -11,6 +11,8 @@ import type {
   JourneyRisk,
   JourneySummary,
   NotificationItem,
+  ReplanResponse,
+  RescueState,
   NotificationList,
   Paginated,
   SimulationResult,
@@ -80,6 +82,12 @@ export const api = {
     ),
   journeyRisk: (id: string) => request<JourneyRisk>(`/journeys/${id}/risk`),
   alternatives: (id: string) => request<AlternativesResponse>(`/journeys/${id}/alternatives`),
+  rescue: (id: string) => request<RescueState>(`/journeys/${id}/rescue`),
+  replan: (id: string, payload: { analysis_id: string; alternative_id: string; confirm: boolean }) =>
+    request<ReplanResponse>(`/journeys/${id}/rescue/replan`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 
   analyze: (payload: AnalyzeRequest) =>
     request<AnalyzeResponse>("/connections/analyze", {

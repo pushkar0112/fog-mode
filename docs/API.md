@@ -277,3 +277,18 @@ summaries include `transfer_profile` (id, name, type, origin, flags).
 - `429` responses include `Retry-After`.
 - Validation errors from FastAPI are normalised into the shared error envelope.
 - `GET /health` degrades rather than crashing if PostgreSQL is unreachable at startup.
+
+## M3 Rescue Mode endpoints
+
+- `GET /api/v1/journeys/{id}/rescue` — rescue state: `activated`, `headline`, `summary`,
+  `profile`, `connections[]` (latest `analysis`, `message`, `provider_available`),
+  `active_replan`, `ticket_disclaimer`, `data_note`, `rules`. Alternatives include
+  `walking_requirement_minutes`, `boarding_allowance_minutes`, `safety_buffer_minutes`,
+  `personalised_required_minutes`, `waiting_minutes`, `additional_transfers`, `data_basis`
+  (`fresh_running` | `timetable_only`), `booking_verification_required`, `can_replan`.
+- `POST /api/v1/journeys/{id}/rescue/replan` — `{analysis_id, alternative_id, confirm: true}`.
+  `422 confirmation_required` if not confirmed; `404` for other users' journeys/analyses/
+  alternatives; `409` for stale analysis, rescue no longer required, unavailable first-train
+  arrival, unreachable alternative, or cancelled alternative. Returns `journey`, `replan`,
+  `notifications_created`, `ticket_disclaimer`. Never books a ticket.
+- `GET /api/v1/journeys/{id}/rescue/active-replan` — latest confirmed replan.

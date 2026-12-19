@@ -20,6 +20,15 @@ class AlternativeOut(BaseModel):
     estimated_departure: datetime | None = None
     estimated_arrival: datetime | None = None
     transfer_buffer_minutes: float | None = None
+    walking_requirement_minutes: float | None = None
+    boarding_allowance_minutes: float | None = None
+    safety_buffer_minutes: float | None = None
+    personalised_required_minutes: float | None = None
+    waiting_minutes: float | None = None
+    additional_transfers: int = 0
+    data_basis: str = "timetable_only"
+    booking_verification_required: bool = True
+    can_replan: bool = False
     feasibility: str
     rank: int
     reason: str

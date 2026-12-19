@@ -294,6 +294,13 @@ def refresh_journey(
 
         candidates: list[AlternativeCandidate] = []
         if risk_requires_alternatives(assessment.risk_level.value):
+            personalisation = context.personalisation or {}
+            profile_payload = personalisation.get("profile") or {}
+            walking_override = (
+                personalisation.get("walking_minutes")
+                if personalisation.get("walking_overridden")
+                else None
+            )
             result = find_alternatives(
                 db,
                 data_service,
@@ -302,9 +309,17 @@ def refresh_journey(
                 from_runtime,
                 user,
                 now=now,
+                walking_override_minutes=walking_override,
+                boarding_allowance_minutes=context.boarding_cutoff_minutes,
+                safety_buffer_minutes=context.safety_buffer_minutes,
+                profile_name=profile_payload.get("name"),
             )
             candidates = result.candidates
             messages[str(analysis.id)] = result.message
+            analysis.inputs = {
+                **(analysis.inputs or {}),
+                "alternatives_message": result.message,
+            }
             for candidate in candidates:
                 candidate_train = ensure_timetable_train(db, candidate.timetable)
                 alternative = AlternativeRecommendation(
@@ -318,6 +333,13 @@ def refresh_journey(
                     estimated_departure=candidate.estimated_departure,
                     estimated_arrival=candidate.estimated_arrival,
                     transfer_buffer_minutes=candidate.transfer_buffer_minutes,
+                    walking_requirement_minutes=candidate.walking_minutes,
+                    boarding_allowance_minutes=candidate.boarding_allowance_minutes,
+                    safety_buffer_minutes=candidate.safety_buffer_minutes,
+                    personalised_required_minutes=candidate.personalised_required_minutes,
+                    waiting_minutes=candidate.waiting_minutes,
+                    data_basis=candidate.data_basis,
+                    additional_transfers=candidate.additional_transfers,
                     data_freshness_seconds=candidate.data_freshness_seconds,
                     feasibility=candidate.feasibility.value,
                     rank=candidate.rank,
