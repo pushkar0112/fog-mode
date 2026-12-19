@@ -111,3 +111,11 @@ levels. M3–M8 are not implemented yet; see [HANDOVER.md](HANDOVER.md).
   `m3-rescue-mobile.png` inspected at 390 px (scrollWidth 375, no overflow). Confirmation state
   captured in `m3-rescue-confirm.png`.
 - External blockers unchanged: no AWS CLI/SAM/credentials, no AI provider credentials.
+
+## M4 verification evidence
+
+- Installed AWS CLI 1.46.3, AWS SAM CLI 1.175.0, cfn-lint 1.64.0 in the backend venv.
+- `sam validate -t infrastructure/aws/template.yaml` and `--lint` passed; `sam build` passed.
+- `cfn-lint infrastructure/aws/template.yaml` passed. Staging templates show only advisory warnings.
+- `pytest tests/test_aws_integration.py`: 19 passed.
+- Cloud deployment not run: no AWS credentials and no approval to create chargeable resources.

@@ -239,3 +239,18 @@ Winter Midnight redesign/accessibility audit, and M8 final packaging remain. See
   PostgreSQL container had stopped; restarted container, recreated/migrated/seeded `fogmode_e2e`.
 - Legacy alternatives test expected the phrase “no running status was supplied”; timetable-only
   reason text preserves that phrase.
+
+## M4 — AWS Integration (Done locally; cloud blocked)
+
+- AWS CLI 1.46.3, SAM CLI 1.175.0, cfn-lint 1.64.0 installed in `backend/.venv/Scripts`.
+- `cfn-lint infrastructure/aws/template.yaml`: clean. `sam validate` (basic and `--lint`): valid.
+  `sam build`: passed (temp build dir, not committed).
+- `backend/tests/test_aws_integration.py`: 19 passed — HMAC verification, replay/idempotency,
+  scheduler lease, Lambda invocation/retry, SNS publish/failure/ack, outbox claim tokens,
+  recipient isolation (`SnsDemoRecipientId`), configuration validation.
+- Existing implementation covers scheduled monitoring, notifications, retries with DLQ,
+  per-recipient isolation, least-privilege IAM, CloudWatch logs/retention, and DLQ alarms in staging.
+- Owner setup guide written: `docs/AWS_SETUP_GUIDE.md` (exact parameters, secrets, env vars,
+  controlled first deployment, smoke test, rollback, cost/security notes).
+- No AWS credentials exist here and no resources were provisioned or deployed. `sam local invoke`
+  was not run (needs Docker Lambda image pull and a reachable HTTPS backend).

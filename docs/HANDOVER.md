@@ -162,3 +162,11 @@ DATABASE_URL="postgresql+psycopg://fogmode:fogmode@localhost:5432/fogmode_e2e" \
 Stop leftover listeners before reruns because `reuseExistingServer` is true. If the E2E database
 schema changed, drop/recreate `fogmode_e2e`, run `alembic upgrade head`, then `python -m app.db.seed`
 with `DATABASE_URL` set to that database.
+
+## M4 status (completed locally)
+
+AWS integration is implemented and locally validated. See `docs/AWS_SETUP_GUIDE.md` for what the
+owner must configure. Tools: `backend/.venv/Scripts/aws`, `sam`, `cfn-lint`. No cloud resources were
+created. Remaining cloud work is owner-owned: credentials, Secrets Manager HMAC secret, HTTPS
+backend, deploy with `ScheduleState=DISABLED`, subscribe SNS, then enable the schedule after smoke
+tests.
