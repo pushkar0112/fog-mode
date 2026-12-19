@@ -1,0 +1,87 @@
+name: fog-mode-staging
+
+services:
+  api:
+    image: ${FOGMODE_API_IMAGE:-fogmode-backend:arm64-validation}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file:
+      - path: ${FOGMODE_NONSECRET_ENV_FILE:-./env.staging.nonsecret.example}
+        required: true
+      - path: ${FOGMODE_SECRET_ENV_FILE:-./env.staging.secrets.example}
+        required: false
+    command: >
+      sh -c "python -m app.deployment_validation &&
+             exec uvicorn app.main:app
+             --host 0.0.0.0
+             --port 8000
+             --proxy-headers
+             --forwarded-allow-ips ${FORWARDED_ALLOW_IPS:-172.16.0.0/12}"
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready', timeout=3).read()"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - fogmode
+    # Port 8000 is intentionally not published. Only Caddy is public.
+
+  web:
+    image: ${FOGMODE_WEB_IMAGE:-fogmode-frontend:arm64-validation}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      NEXT_PUBLIC_API_BASE_URL: /api/v1
+      BACKEND_INTERNAL_URL: http://api:8000
+    healthcheck:
+      test:
+        - "CMD"
+        - "node"
+        - "-e"
+        - "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - fogmode
+    # Port 3000 is intentionally not published. Only Caddy is public.
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      STAGING_HOSTNAME: ${STAGING_HOSTNAME:-staging.example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    networks:
+      - fogmode
+
+networks:
+  fogmode:
+    name: fogmode-staging
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:

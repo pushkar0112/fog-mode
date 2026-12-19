@@ -1,0 +1,25 @@
+version = 0.1
+
+[default]
+[default.deploy]
+[default.deploy.parameters]
+stack_name = "fogmode-staging-aws"
+region = "ap-south-1"
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
+resolve_s3 = true
+parameter_overrides = [
+  "EnvironmentName=staging",
+  "BackendMonitoringUrl=https://staging.example.com/api/v1/internal/monitoring/run",
+  "BackendDeliveryAckUrl=",
+  "MonitoringHmacSecretArn=arn:aws:secretsmanager:ap-south-1:<ACCOUNT_ID>:secret:fogmode/staging/internal-hmac-secret-<SUFFIX>",
+  "MonitoringScheduleExpression=rate(5 minutes)",
+  "ScheduleState=DISABLED",
+  "SnsTopicName=fogmode-staging-alerts",
+  "DeadLetterQueueName=fogmode-staging-monitoring-dlq",
+  "LambdaFunctionName=fogmode-staging-monitoring-invoker",
+  "RuleName=fogmode-staging-monitoring-schedule",
+  "LogRetentionDays=14",
+  "BackendTimeoutSeconds=20",
+  "HmacMaxSkewSeconds=300"
+]
