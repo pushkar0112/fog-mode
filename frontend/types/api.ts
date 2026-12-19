@@ -91,11 +91,42 @@ export interface RiskCalculation {
   usable_transfer_minutes?: number;
   required_transfer_minutes?: number;
   connection_buffer_minutes?: number;
+  remaining_margin_minutes?: number;
+  walking_requirement_minutes?: number;
+  boarding_allowance_minutes?: number;
+  safety_buffer_minutes?: number;
+  personalised_required_minutes?: number;
+  additional_delay_tolerance_minutes?: number;
+  delay_tolerance_before_high_risk_minutes?: number;
   boarding_cutoff_deadline?: string;
   transfer_minutes?: number;
-  safety_buffer_minutes?: number;
   uncertainty_minutes?: number;
   minutes_past_cutoff?: number;
+}
+
+export interface PersonalisationProfileInfo {
+  id?: string | null;
+  name: string;
+  profile_type: string;
+  walking_minutes?: number | null;
+  boarding_allowance_minutes?: number | null;
+  safety_buffer_minutes?: number | null;
+  flags?: string[];
+  notes?: string | null;
+}
+
+export interface PersonalisationInfo {
+  source?: string;
+  profile?: PersonalisationProfileInfo | null;
+  profile_origin?: string;
+  walking_origin?: string;
+  walking_source?: string;
+  walking_overridden?: boolean;
+  provider_walking_minutes?: number | null;
+  provider_transfer_source?: string;
+  boarding_origin?: string;
+  safety_origin?: string;
+  explanation?: string[];
 }
 
 export interface RiskBreakdown {
@@ -121,6 +152,130 @@ export interface RiskBreakdown {
   calculation?: RiskCalculation;
   result?: { risk_level?: RiskLevel; feasibility?: Feasibility; confidence?: Confidence };
   blocking_reason?: string;
+  personalisation?: PersonalisationInfo;
+  delay_tolerance?: {
+    additional_delay_tolerance_minutes?: number;
+    delay_tolerance_before_high_risk_minutes?: number;
+    assumption?: string;
+  };
+}
+
+export interface TransferProfile {
+  id: string;
+  name: string;
+  profile_type: string;
+  walking_minutes: number | null;
+  boarding_allowance_minutes: number | null;
+  safety_buffer_minutes: number | null;
+  has_children: boolean;
+  travelling_with_elderly: boolean;
+  heavy_luggage: boolean;
+  reduced_mobility: boolean;
+  wheelchair_assistance: boolean;
+  is_default: boolean;
+  notes: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface TransferProfileInput {
+  name: string;
+  profile_type: string;
+  walking_minutes: number | null;
+  boarding_allowance_minutes: number | null;
+  safety_buffer_minutes: number | null;
+  has_children: boolean;
+  travelling_with_elderly: boolean;
+  heavy_luggage: boolean;
+  reduced_mobility: boolean;
+  wheelchair_assistance: boolean;
+  is_default: boolean;
+  notes: string | null;
+}
+
+export interface TransferProfileList {
+  items: TransferProfile[];
+  total: number;
+}
+
+export interface JourneyTransferProfileInfo {
+  id: string;
+  name: string;
+  profile_type: string;
+  is_default: boolean;
+  origin: "journey" | "default" | "none" | string;
+  flags: string[];
+}
+
+export interface PassengerComparisonInput {
+  label: string;
+  profile_type: string;
+  walking_minutes: number;
+  boarding_allowance_minutes: number;
+  safety_buffer_minutes: number;
+  has_children?: boolean;
+  travelling_with_elderly?: boolean;
+  heavy_luggage?: boolean;
+  reduced_mobility?: boolean;
+  wheelchair_assistance?: boolean;
+  notes?: string | null;
+}
+
+export interface CompareConnectionsRequest {
+  first_train_number?: string;
+  connecting_train_number?: string;
+  interchange_station_code?: string;
+  interchange_station_name?: string;
+  first_train_scheduled_arrival: string;
+  first_delay_minutes: number;
+  connecting_scheduled_departure: string;
+  connecting_delay_minutes?: number;
+  data_captured_at?: string | null;
+  data_source?: string;
+  is_live?: boolean;
+  provider_confidence?: number | null;
+  from_platform?: string | null;
+  to_platform?: string | null;
+  passengers: PassengerComparisonInput[];
+}
+
+export interface ComparedPassenger {
+  label: string;
+  profile_type: string;
+  walking_requirement_minutes: number | null;
+  boarding_allowance_minutes: number;
+  safety_buffer_minutes: number;
+  available_transfer_minutes: number | null;
+  personalised_required_minutes: number | null;
+  remaining_margin_minutes: number | null;
+  additional_delay_tolerance_minutes: number;
+  delay_tolerance_before_high_risk_minutes: number;
+  risk_level: RiskLevel;
+  risk_score: number;
+  feasibility: Feasibility;
+  confidence: Confidence;
+  reasons: string[];
+  recommended_action: string;
+  personalisation: PersonalisationInfo;
+  breakdown: RiskBreakdown;
+  thresholds: Record<string, number>;
+}
+
+export interface CompareConnectionsResponse {
+  first_train_number: string;
+  connecting_train_number: string;
+  interchange_station_code: string;
+  interchange_station_name: string;
+  scheduled_arrival: string;
+  estimated_arrival: string;
+  delay_minutes: number;
+  connecting_departure: string;
+  available_transfer_minutes: number;
+  data_source: string;
+  is_live: boolean;
+  data_captured_at: string | null;
+  formula: Record<string, string>;
+  passengers: ComparedPassenger[];
 }
 
 export interface ConnectionAnalysis {
@@ -142,6 +297,14 @@ export interface ConnectionAnalysis {
   boarding_cutoff_minutes: number;
   transfer_minutes: number | null;
   safety_buffer_minutes: number;
+  walking_requirement_minutes?: number | null;
+  boarding_allowance_minutes?: number;
+  personalised_required_minutes?: number | null;
+  remaining_margin_minutes?: number | null;
+  additional_delay_tolerance_minutes?: number;
+  delay_tolerance_before_high_risk_minutes?: number;
+  personalisation: PersonalisationInfo;
+  data_captured_at: string | null;
   uncertainty_minutes: number;
   data_freshness_seconds: number | null;
   is_data_stale: boolean;
@@ -181,6 +344,7 @@ export interface JourneySummary {
   worst_risk_score: number;
   worst_risk_label: string;
   simulated: boolean;
+  transfer_profile?: JourneyTransferProfileInfo | null;
   legs: JourneyLeg[];
 }
 
@@ -395,6 +559,12 @@ export interface AnalyzeResponse {
   boarding_cutoff_minutes: number;
   transfer_minutes: number | null;
   safety_buffer_minutes: number;
+  walking_requirement_minutes?: number | null;
+  boarding_allowance_minutes?: number;
+  personalised_required_minutes?: number | null;
+  remaining_margin_minutes?: number | null;
+  additional_delay_tolerance_minutes?: number;
+  delay_tolerance_before_high_risk_minutes?: number;
   uncertainty_minutes: number;
   data_freshness_seconds: number | null;
   is_data_stale: boolean;

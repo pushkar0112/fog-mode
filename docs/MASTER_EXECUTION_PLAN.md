@@ -1,0 +1,64 @@
+# Fog Mode — Master Execution Plan
+
+Source of truth for milestone progress. Only mark a milestone **Done** when it has execution
+evidence recorded in [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md).
+
+## Baseline recovery
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Workspace inspection (no `.git`, no `.venv`, no `node_modules`) | Done | M1 source tree present under `D:\Hackathon\FogMode-M1` |
+| Local Python 3.12 virtualenv created (`backend/.venv`) | Done | Python 3.12.12, project installed with dev extras |
+| Frontend dependencies installed (`npm ci`) | Done | 529 packages |
+| M1 backend tests reproduced | Done | 149 passed, Ruff clean |
+| M1 frontend tests reproduced | Done | 35 passed, ESLint clean, TypeScript clean after `next typegen`, production build passed |
+| Git baseline checkpoint | Done | `main` commit `d7c76e3`; work continues on branch `m2-personalised-intelligence` |
+
+## Milestones
+
+| Milestone | Scope | Status | Notes |
+| --- | --- | --- | --- |
+| M0 | Baseline verification | Done (previous agent); re-verified in this pass | See baseline table above |
+| M1 | Correctness and reliability | Done (previous agent); re-verified in this pass | All 149 backend + 35 frontend tests passed unchanged before M2 edits |
+| M2 | Personalised connection intelligence | **Done** | See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) |
+| M3 | Intelligent Rescue Mode | Not started | Reuse existing `alternatives` engine/persistence; add ranked rescue experience, passenger-confirmed replanning, booking invalidation, integrated active-journey recovery UI |
+| M4 | Meaningful AWS integration | Not started | Existing SAM template + HMAC internal endpoint + SNS outbox already present from Phase 10B; needs review, validation, local execution evidence, documented cloud blockers |
+| M5 | Premium 3D Smart Boarding Navigator | Not started | Add train/coach/seat model, AC-3T data-driven coach layout, 2D fallback, boarding confirmation integrated with journey state |
+| M6 | Context-aware AI travel companion | Not started | Provider abstraction + Bedrock evaluation + deterministic fallback + 8 backend tools + structured UI actions + multilingual |
+| M7 | Premium UI/UX and accessibility | Partially addressed in M2 (new profile views follow existing design system, keyboard controls, no overflow on tested routes); full Winter Midnight redesign not started | |
+| M8 | Final packaging and submission | Partially addressed (M2 docs/evidence); full package pending | |
+
+## M2 delivery checklist
+
+- [x] Transfer profile persistence (model, migration, constraints, partial unique default index)
+- [x] Profile CRUD API with ownership isolation and validation
+- [x] Journey-level profile assignment + default profile fallback + automatic recalculation
+- [x] Deterministic engine extended with personalised required time, remaining margin, additional delay tolerance
+- [x] No double counting: profile walking replaces provider estimate; each component counted once
+- [x] Flags never infer mobility or change numbers automatically; planning tips only
+- [x] Explanation of origins, freshness and provenance in API + UI
+- [x] Signature comparison endpoint running the real backend engine for Passenger A and B
+- [x] Journey detail selector and connection card personalisation display
+- [x] Seeded editable demo profiles
+- [x] Backend tests (15 new, 164 total), frontend unit/component tests (5 new, 40 total)
+- [x] Migration upgrade/check/downgrade/upgrade on a fresh database
+- [x] Desktop + mobile visual inspection of `/profiles` and `/journeys/[id]`
+- [x] Docs and evidence screenshots
+
+## Ordered next work (M3 → M8)
+
+1. **M3 Rescue Mode**: Extend alternatives engine to include personal transfer profile in ranking and
+   feasibility. Add `POST /journeys/{id}/connections/{analysis_id}/replan` with explicit confirmation,
+   persisted chosen alternative, invalidation of obsolete connection monitoring, and a recovery panel
+   on `/journeys/[id]` and `/alternatives`. Never claim a booking is made; label timetable-only vs
+   fresh-running-data alternatives.
+2. **M4 AWS**: Validate `infrastructure/aws/template.yaml` and the Lambda handler, run local mocks
+   (tests already exist in `backend/tests/test_aws_integration.py`), record honest deployment status.
+3. **M5 Boarding Navigator**: Add data-driven AC 3 Tier coach layout, seat validation, Three.js scene
+   (lazy, reduced-motion, 2D fallback), boarding confirmation API that stops obsolete alerts.
+4. **M6 AI companion**: Provider abstraction (Bedrock preferred), tool layer over existing services,
+   deterministic fallback, structured UI actions, multilingual messages, no cross-user access.
+5. **M7 UI/UX + accessibility**: Winter Midnight token pass, Simple/Advanced modes, keyboard/screen
+   reader checks, contrast checks, full visual review.
+6. **M8 Packaging**: README, architecture diagram, launcher, Docker, env examples, seed, verification
+   report, limitations, licences, submission write-up, under-3-minute demo script; clean package.

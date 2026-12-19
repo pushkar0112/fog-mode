@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query, Response, status
 
 from app.api.deps import CurrentUser, DbSession
 from app.api.serializers import journey_detail, journey_summary
-from app.models import Journey
+from app.models import Journey, TransferProfile
 from app.schemas.journey import (
     JourneyCreate,
     JourneyCreateOut,
@@ -15,6 +15,7 @@ from app.schemas.journey import (
     JourneySummaryOut,
     JourneyUpdate,
 )
+from app.schemas.personalisation import JourneyProfileAssign
 from app.services.journeys import (
     create_journey,
     delete_journey,
@@ -29,6 +30,7 @@ from app.services.monitoring_scheduler import (
     resume_monitoring,
     stop_monitoring,
 )
+from app.services.personalisation import resolve_journey_profile
 from app.services.train_data.service import TrainDataService
 
 router = APIRouter(prefix="/journeys", tags=["journeys"])
@@ -155,6 +157,49 @@ def resume(db: DbSession, user: CurrentUser, journey_id: UUID) -> dict:
 def stop(db: DbSession, user: CurrentUser, journey_id: UUID) -> dict:
     journey = stop_monitoring(db, _owned_journey(db, user, journey_id))
     return journey_detail(db, journey)
+
+
+@router.put("/{journey_id}/transfer-profile", response_model=JourneyCreateOut)
+def assign_transfer_profile(
+    db: DbSession,
+    user: CurrentUser,
+    journey_id: UUID,
+    payload: JourneyProfileAssign,
+) -> dict:
+    journey = _owned_journey(db, user, journey_id)
+    if payload.profile_id is None:
+        journey.transfer_profile_id = None
+    else:
+        profile = db.get(TransferProfile, payload.profile_id)
+        if profile is None or profile.user_id != user.id:
+            from app.core.errors import NotFoundError
+
+            raise NotFoundError(
+                "Transfer profile not found.", code="transfer_profile_not_found"
+            )
+        journey.transfer_profile_id = profile.id
+    db.commit()
+    db.refresh(journey)
+    notifications = 0
+    if len(journey.legs) > 1:
+        result = refresh_journey(db, journey, user=user, notify=True, commit=True)
+        notifications = len(result.notifications)
+    return {"journey": journey_detail(db, journey), "notifications_created": notifications}
+
+
+@router.get("/{journey_id}/transfer-profile")
+def get_transfer_profile(
+    db: DbSession, user: CurrentUser, journey_id: UUID
+) -> dict:
+    journey = _owned_journey(db, user, journey_id)
+    profile, origin = resolve_journey_profile(db, journey, user)
+    from app.services.personalisation import profile_brief
+
+    return {
+        "journey_id": str(journey.id),
+        "profile": profile_brief(profile, origin),
+        "origin": origin,
+    }
 
 
 # ---------------------------------------------------------------------------

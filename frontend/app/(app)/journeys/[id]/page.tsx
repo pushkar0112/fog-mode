@@ -41,6 +41,7 @@ import { RiskMeter } from "@/components/risk/risk-meter";
 import { DataSourceBanner } from "@/components/risk/data-source";
 import { ConnectionCard } from "@/components/risk/connection-card";
 import { LegTimeline } from "@/components/journeys/leg-timeline";
+import { JourneyProfileCard } from "@/components/personalisation/journey-profile-card";
 
 export default function JourneyDetailPage() {
   const params = useParams<{ id: string }>();
@@ -631,6 +632,7 @@ export default function JourneyDetailPage() {
         </div>
 
         <aside className="min-w-0 space-y-4">
+          <JourneyProfileCard journey={journey} onChanged={revalidateAll} />
           <Card className="p-5">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-ink-900">
               <ShieldCheck className="h-4 w-4 text-signal-600" /> Recommendation

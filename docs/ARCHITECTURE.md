@@ -203,3 +203,30 @@ only for real observations (including deliberately stale ones).
 - **Durable outbox:** The internal monitoring endpoint claims pending/retryable outbox rows with `FOR UPDATE SKIP LOCKED`, a lease, and a claim token, and returns them as `delivery_batch` on both first and duplicate completed events. Lambda publishes each item to SNS without passenger PII and acknowledges delivered/failed results through the HMAC-protected `POST /api/v1/internal/notifications/delivery` endpoint. Acknowledgements apply only with the matching claim token, so stale or concurrent retries cannot mark a row delivered. SNS failure raises a retryable Lambda error; delivery is safe at-least-once with deduplication, not exactly-once.
 - **Admin recovery:** Admin-only `GET /api/v1/admin/notifications/outbox` inspects delivery rows, and `POST /api/v1/admin/notifications/outbox/requeue` requeues explicitly selected failed rows only. Delivered rows are never requeued. Each requeue writes a persistent `admin_audit_logs` record.
 - **Preserved behavior:** PostgreSQL remains the data store; the existing lease, adaptive polling, quota manager, risk engine, alternatives, and notification lifecycle are reused. See `docs/PHASE_10B_AWS_INTEGRATION_REPORT.md` for delivery details and `docs/PHASE_10C_FINAL_READINESS_REPORT.md` plus `docs/DEPLOYMENT_CHECKLIST.md` for pre-deployment requirements and checks.
+
+## Personalised connection intelligence (M2)
+
+- **Profiles:** `transfer_profiles` stores passenger-defined walking requirement, boarding allowance,
+  safety buffer, traveller description, planning flags and notes. One default per passenger is
+  enforced by a partial unique index. `journeys.transfer_profile_id` optionally assigns a profile;
+  without an assignment the passenger's default profile applies, otherwise the legacy provider
+  estimate + saved safety preference.
+- **Resolution:** `services/personalisation.py::resolve_requirements()` resolves the three inputs and
+  records each origin. A profile walking value replaces the provider estimate and is never added to
+  it, preventing double counting. Flags only add planning tips; they never infer mobility or change
+  the numbers.
+- **Engine:** `ConnectionRiskContext.personalisation` carries that metadata into `breakdown`.
+  `evaluate_connection` keeps the deterministic formula and adds personalised required time,
+  remaining margin and delay-tolerance fields. No new risk heuristic is introduced.
+- **Monitoring:** `TrainDataService.build_connection_context()` applies the effective profile for a
+  journey; stored analysis `breakdown`/`inputs` retain the profile explanation for audit. Editing or
+  deleting a profile refreshes affected journeys with `notify=False` to avoid notification noise;
+  explicit assignment (`PUT /journeys/{id}/transfer-profile`) refreshes through the normal path.
+- **API:** `/api/v1/transfer-profiles` CRUD + `/default`; `/api/v1/journeys/{id}/transfer-profile`
+  assign/clear; `/api/v1/connections/compare` runs the same connection through the real engine for
+  two or more passenger profiles. Ownership checks return `404` for other passengers' profiles.
+- **Frontend:** `/profiles` manages profiles and renders the signature comparison; journey detail
+  embeds a profile selector; connection cards show available time, personalised required time,
+  remaining margin, extra delay tolerance, value origins, freshness and provenance.
+- **Seed:** two editable demo profiles (Passenger A 12 min walking; Passenger B 30 min walking with
+  heavy luggage). Neither is default.

@@ -18,6 +18,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -63,9 +64,72 @@ class User(TimestampMixin, Base):
     refresh_tokens: Mapped[list[RefreshToken]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+    transfer_profiles: Mapped[list[TransferProfile]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
     __table_args__ = (
         CheckConstraint("role IN ('passenger','admin')", name="valid_role"),
+    )
+
+
+class TransferProfile(TimestampMixin, Base):
+    """Reusable, passenger-defined transfer requirements.
+
+    ``walking_minutes`` overrides the provider's platform walking estimate. It
+    covers walking only and never includes boarding allowance or safety buffer,
+    so the risk engine cannot double count those values. ``None`` means "use the
+    provider/platform estimate" (walking) or the system/user preference
+    (boarding allowance, safety buffer).
+    """
+
+    __tablename__ = "transfer_profiles"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    profile_type: Mapped[str] = mapped_column(String(32), nullable=False, default="individual")
+    walking_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    boarding_allowance_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    safety_buffer_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    has_children: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    travelling_with_elderly: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    heavy_luggage: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    reduced_mobility: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    wheelchair_assistance: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    user: Mapped[User] = relationship(back_populates="transfer_profiles")
+
+    __table_args__ = (
+        CheckConstraint(
+            "profile_type IN ('individual','family_with_children','elderly_companion',"
+            "'heavy_luggage','reduced_mobility','wheelchair_assistance','custom')",
+            name="valid_profile_type",
+        ),
+        CheckConstraint(
+            "walking_minutes IS NULL OR (walking_minutes >= 0 AND walking_minutes <= 180)",
+            name="walking_minutes_range",
+        ),
+        CheckConstraint(
+            "boarding_allowance_minutes IS NULL OR "
+            "(boarding_allowance_minutes >= 0 AND boarding_allowance_minutes <= 60)",
+            name="boarding_allowance_range",
+        ),
+        CheckConstraint(
+            "safety_buffer_minutes IS NULL OR "
+            "(safety_buffer_minutes >= 0 AND safety_buffer_minutes <= 60)",
+            name="profile_safety_buffer_range",
+        ),
+        Index(
+            "uq_transfer_profiles_user_default",
+            "user_id",
+            unique=True,
+            postgresql_where=text("is_default"),
+        ),
     )
 
 
@@ -173,8 +237,14 @@ class Journey(TimestampMixin, Base):
         DateTime(timezone=True), nullable=True
     )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    transfer_profile_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("transfer_profiles.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     user: Mapped[User] = relationship(back_populates="journeys")
+    transfer_profile: Mapped[TransferProfile | None] = relationship(
+        foreign_keys=[transfer_profile_id]
+    )
     legs: Mapped[list[JourneyLeg]] = relationship(
         back_populates="journey",
         cascade="all, delete-orphan",

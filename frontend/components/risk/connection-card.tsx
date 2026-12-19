@@ -16,6 +16,13 @@ import type { ConnectionAnalysis } from "@/types/api";
 import { cn } from "@/lib/cn";
 import { formatFreshness, formatSignedMinutes, formatTime } from "@/lib/format";
 import { confidenceLabel, feasibilityLabel, riskStyle } from "@/lib/risk";
+import {
+  extraDelayToleranceOf,
+  formatMinuteValue,
+  personalisationExplanation,
+  personalisedRequiredOf,
+  walkingOriginLabel,
+} from "@/lib/personalisation";
 import { RiskBadge } from "@/components/risk/risk-badge";
 import { BufferBar, RiskMeter } from "@/components/risk/risk-meter";
 
@@ -32,8 +39,14 @@ export function ConnectionCard({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const style = riskStyle(analysis.risk_level);
-  const calc = analysis.breakdown?.calculation;
   const times = analysis.breakdown?.times;
+  const info = analysis.personalisation;
+  const walking = analysis.walking_requirement_minutes ?? analysis.transfer_minutes;
+  const boarding = analysis.boarding_allowance_minutes;
+  const required = personalisedRequiredOf(analysis);
+  const tolerance = extraDelayToleranceOf(analysis);
+  const beforeHighRisk = analysis.delay_tolerance_before_high_risk_minutes ?? 0;
+  const explanation = personalisationExplanation(info);
 
   return (
     <article
@@ -108,6 +121,29 @@ export function ConnectionCard({
               className="col-span-2 sm:col-span-1"
             />
           </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <Metric
+              label="Available time"
+              value={formatMinuteValue(analysis.available_transfer_minutes)}
+              sub="arrival → onward departure"
+            />
+            <Metric
+              label="Personalised required"
+              value={formatMinuteValue(required)}
+              sub={`${formatMinuteValue(walking)} walk + ${boarding} board + ${formatMinuteValue(analysis.safety_buffer_minutes)} safety`}
+            />
+            <Metric
+              label="Extra delay tolerated"
+              value={tolerance > 0 ? formatMinuteValue(tolerance) : "0 min"}
+              sub={
+                tolerance > 0
+                  ? `${formatMinuteValue(beforeHighRisk)} before High risk`
+                  : "no extra delay margin"
+              }
+              tone={tolerance > 0 ? "good" : "muted"}
+              className="col-span-2 sm:col-span-1"
+            />
+          </div>
           <BufferBar
             available={analysis.usable_transfer_minutes}
             required={analysis.required_transfer_minutes}
@@ -119,16 +155,20 @@ export function ConnectionCard({
         <div className="space-y-2.5 rounded-2xl bg-mist-50 p-4">
           <dl className="space-y-2 text-xs">
             <Row
-              label="Transfer walk"
+              label="Walking requirement"
               value={
-                analysis.transfer_minutes === null
+                walking === null || walking === undefined
                   ? "unknown"
-                  : `${analysis.transfer_minutes} min`
+                  : `${formatMinuteValue(walking)} · ${walkingOriginLabel(info?.walking_origin)}`
               }
             />
             <Row
+              label="Boarding allowance"
+              value={`${formatMinuteValue(boarding)} · ${walkingOriginLabel(info?.boarding_origin)}`}
+            />
+            <Row
               label="Safety buffer"
-              value={`${analysis.safety_buffer_minutes} min`}
+              value={`${formatMinuteValue(analysis.safety_buffer_minutes)} · ${walkingOriginLabel(info?.safety_origin)}`}
             />
             <Row
               label="Status freshness"
@@ -213,22 +253,45 @@ export function ConnectionCard({
                 Deterministic calculation
               </h4>
               <div className="mt-3 overflow-hidden rounded-xl border border-ink-900/10">
-                <Calc label="Minutes to departure" value={calc?.available_transfer_minutes} />
-                <Calc label="Minus boarding cutoff" value={analysis.boarding_cutoff_minutes} />
-                <Calc label="Usable transfer" value={calc?.usable_transfer_minutes} />
-                <Calc label="Transfer walk required" value={analysis.transfer_minutes} />
-                <Calc label="Safety buffer required" value={analysis.safety_buffer_minutes} />
+                <Calc label="Available time" value={analysis.available_transfer_minutes} />
+                <Calc label="Walking requirement" value={walking} />
+                <Calc label="Boarding allowance" value={boarding} />
+                <Calc label="Safety buffer" value={analysis.safety_buffer_minutes} />
                 <Calc
-                  label="Final connection buffer"
-                  value={calc?.connection_buffer_minutes ?? analysis.connection_buffer_minutes}
+                  label="Personalised required time"
+                  value={required}
                   emphasis
                 />
+                <Calc
+                  label="Final connection buffer"
+                  value={analysis.connection_buffer_minutes}
+                  emphasis
+                />
+                <Calc
+                  label="Extra delay tolerated"
+                  value={tolerance}
+                />
               </div>
+              {explanation.length ? (
+                <div className="mt-3 rounded-xl border border-ink-900/10 bg-mist-50 px-3 py-2.5">
+                  <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-400">
+                    Where these values come from
+                  </p>
+                  <ul className="mt-2 space-y-1.5">
+                    {explanation.map((line, index) => (
+                      <li key={index} className="text-[11px] leading-relaxed text-ink-500">
+                        {line}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
               <p className="mt-2.5 flex items-start gap-1.5 text-[11px] leading-relaxed text-ink-400">
                 <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0" />
                 Thresholds: caution below {analysis.thresholds.caution_buffer_minutes ?? 20} min,
                 high risk below {analysis.thresholds.high_risk_buffer_minutes ?? 5} min. Unknown
-                inputs never default to zero.
+                inputs never default to zero. Extra delay tolerance assumes the onward train
+                departs as currently estimated.
               </p>
             </div>
           </div>

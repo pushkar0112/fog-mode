@@ -236,6 +236,42 @@ A delay request replaces the previous snapshot for that train and service date, 
 `captured_at` genuinely produces staleness. Each response includes the updated journey, the
 notifications created, the simulated timestamp and a human message.
 
+## Personalised transfer profiles (M2)
+
+Authenticated passenger endpoints (ownership enforced; foreign ids return `404
+transfer_profile_not_found`):
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/transfer-profiles` | List own profiles (default first) |
+| `POST` | `/transfer-profiles` | Create; `is_default: true` demotes previous default |
+| `PUT` | `/transfer-profiles/{id}` | Partial update; send `null` for walking/boarding/safety/notes to clear an override |
+| `POST` | `/transfer-profiles/{id}/default` | Make default and recalculate unassigned journeys |
+| `DELETE` | `/transfer-profiles/{id}` | Delete; journeys detach and fall back |
+| `GET` | `/journeys/{journey_id}/transfer-profile` | Effective profile + origin (`journey`, `default`, `none`) |
+| `PUT` | `/journeys/{journey_id}/transfer-profile` | Body `{"profile_id": uuid \| null}`; assigns/clears and recalculates the journey |
+| `POST` | `/connections/compare` | Stateless comparison of 2–5 passenger profiles on one connection using the real risk engine |
+
+Profile fields: `name`, `profile_type` (`individual`, `family_with_children`, `elderly_companion`,
+`heavy_luggage`, `reduced_mobility`, `wheelchair_assistance`, `custom`), optional `walking_minutes`
+(0–180), `boarding_allowance_minutes` (0–60), `safety_buffer_minutes` (0–60), flags `has_children`,
+`travelling_with_elderly`, `heavy_luggage`, `reduced_mobility`, `wheelchair_assistance`,
+`is_default`, `notes`.
+
+`POST /connections/compare` body: shared `first_train_scheduled_arrival`,
+`first_delay_minutes`, `connecting_scheduled_departure`, optional `connecting_delay_minutes`,
+`data_captured_at`, `data_source`, `is_live`, `provider_confidence`, platforms, and `passengers[]`
+with `label`, `profile_type`, `walking_minutes`, `boarding_allowance_minutes`,
+`safety_buffer_minutes`, optional flags. Response includes `available_transfer_minutes`, formula,
+and per-passenger `personalised_required_minutes`, `remaining_margin_minutes`,
+`additional_delay_tolerance_minutes`, `delay_tolerance_before_high_risk_minutes`, risk result,
+reasons and `personalisation` explanation.
+
+Connection analysis responses also include `walking_requirement_minutes`, `boarding_allowance_minutes`,
+`personalised_required_minutes`, `remaining_margin_minutes`, `additional_delay_tolerance_minutes`,
+`delay_tolerance_before_high_risk_minutes`, `personalisation` and `data_captured_at`. Journey
+summaries include `transfer_profile` (id, name, type, origin, flags).
+
 ## Errors and rate limiting
 
 - `429` responses include `Retry-After`.

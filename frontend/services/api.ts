@@ -5,6 +5,8 @@ import type {
   AnalyzeResponse,
   DashboardSummary,
   DemoStatus,
+  CompareConnectionsRequest,
+  CompareConnectionsResponse,
   JourneyDetail,
   JourneyRisk,
   JourneySummary,
@@ -15,6 +17,9 @@ import type {
   StationList,
   TrainOptionList,
   TrainStatus,
+  TransferProfile,
+  TransferProfileInput,
+  TransferProfileList,
   UserSettings,
 } from "@/types/api";
 
@@ -81,6 +86,32 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  compareConnections: (payload: CompareConnectionsRequest) =>
+    request<CompareConnectionsResponse>("/connections/compare", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  transferProfiles: () => request<TransferProfileList>("/transfer-profiles"),
+  createTransferProfile: (payload: TransferProfileInput) =>
+    request<TransferProfile>("/transfer-profiles", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateTransferProfile: (id: string, payload: Partial<TransferProfileInput>) =>
+    request<TransferProfile>(`/transfer-profiles/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  setDefaultTransferProfile: (id: string) =>
+    request<TransferProfile>(`/transfer-profiles/${id}/default`, { method: "POST" }),
+  deleteTransferProfile: (id: string) =>
+    request<void>(`/transfer-profiles/${id}`, { method: "DELETE" }),
+  assignJourneyProfile: (journeyId: string, profileId: string | null) =>
+    request<{ journey: JourneyDetail; notifications_created: number }>(
+      `/journeys/${journeyId}/transfer-profile`,
+      { method: "PUT", body: JSON.stringify({ profile_id: profileId }) },
+    ),
 
   notifications: (params: { unread_only?: boolean; type?: string } = {}) =>
     request<NotificationList>(`/notifications${buildQuery(params)}`),

@@ -23,6 +23,10 @@ provider-sourced recovery options, and raises deduplicated alerts when the situa
   generated once per meaningful event.
 - **Four demo scenarios** — safe, caution, high-risk and missed connections, plus stale-data and
   custom-delay controls.
+- **Personalised transfers (M2)** — reusable transfer profiles set walking requirement, boarding
+  allowance and safety buffer once each. A profile walking value replaces the provider estimate, so
+  two passengers on the same delayed train can receive different recommendations (for example
+  Caution at +15 min margin vs High risk at −3 min). Every value's origin is shown.
 - **Tests at every layer** — Pytest, Vitest/Testing Library and Playwright.
 
 ## Screens
@@ -34,6 +38,7 @@ provider-sourced recovery options, and raises deduplicated alerts when the situa
 | `/planner` | Build a one- or two-train journey and analyse it |
 | `/journeys`, `/journeys/[id]` | Journey list and detail with legs, transfers and controls |
 | `/journeys/[id]/risk` | Connection-by-connection risk evidence |
+| `/profiles` | Personal transfer profiles, personalised requirements and the two-passenger comparison demo |
 | `/risk` | Portfolio risk board grouped by severity |
 | `/alternatives` | Recovery options for high-risk and missed connections |
 | `/notifications` | Alert centre with read state |
