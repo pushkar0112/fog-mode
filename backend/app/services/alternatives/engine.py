@@ -3,6 +3,12 @@
 Alternatives are only proposed from timetable data returned by the provider.
 When the provider has no suitable services, the engine says so explicitly
 instead of inventing trains or availability.
+
+Candidate feasibility uses the same effective passenger requirements as the
+risk engine: a profile walking override replaces the provider transfer
+estimate, and boarding allowance and safety buffer are each counted once.
+Stale or missing running status is never presented as a guaranteed delay; the
+candidate is marked as timetable-only instead.
 """
 
 from __future__ import annotations
@@ -25,6 +31,9 @@ from app.services.risk_engine.engine import score_feasibility
 from app.services.train_data.service import LegRuntime, TrainDataService
 from app.services.train_data.types import Timetable
 
+DATA_BASIS_FRESH_RUNNING = "fresh_running"
+DATA_BASIS_TIMETABLE_ONLY = "timetable_only"
+
 
 @dataclass
 class AlternativeCandidate:
@@ -43,6 +52,14 @@ class AlternativeCandidate:
     data_source: str
     is_live: bool
     data_freshness_seconds: float | None
+    walking_minutes: float | None = None
+    boarding_allowance_minutes: float | None = None
+    safety_buffer_minutes: float | None = None
+    personalised_required_minutes: float | None = None
+    waiting_minutes: float | None = None
+    data_basis: str = DATA_BASIS_TIMETABLE_ONLY
+    additional_transfers: int = 0
+    walking_source: str | None = None
 
 
 @dataclass
@@ -66,6 +83,10 @@ def find_alternatives(
     now: datetime | None = None,
     limit: int = 5,
     search_horizon_hours: int = 12,
+    walking_override_minutes: float | None = None,
+    boarding_allowance_minutes: float | None = None,
+    safety_buffer_minutes: float | None = None,
+    profile_name: str | None = None,
 ) -> AlternativeSearchResult:
     now = now or datetime.now(UTC)
     interchange: Station = from_leg.to_station
@@ -100,10 +121,20 @@ def find_alternatives(
             ),
         )
 
-    safety_buffer = float(
+    legacy_safety = float(
         user.safety_buffer_minutes if user is not None else settings.risk_safety_buffer_minutes
     )
-    cutoff = float(settings.risk_boarding_cutoff_minutes)
+    safety = (
+        float(safety_buffer_minutes) if safety_buffer_minutes is not None else legacy_safety
+    )
+    boarding = (
+        float(boarding_allowance_minutes)
+        if boarding_allowance_minutes is not None
+        else float(settings.risk_boarding_cutoff_minutes)
+    )
+    walking_override = (
+        float(walking_override_minutes) if walking_override_minutes is not None else None
+    )
     candidates: list[AlternativeCandidate] = []
     seen: set[tuple[str, str]] = set()
 
@@ -145,9 +176,20 @@ def find_alternatives(
             from_runtime.to_platform,
             platform,
         )
-        if transfer.minutes is None:
-            # Cannot judge feasibility without a defensible transfer estimate.
-            continue
+
+        # Profile walking override replaces the provider estimate for this
+        # alternative. Without an override, an unavailable provider estimate
+        # means feasibility cannot be judged.
+        if walking_override is not None:
+            walking = walking_override
+            walking_source = "profile_walking_estimate"
+            walking_note = f"walking {walking:.0f} min from profile '{profile_name or 'saved'}'"
+        else:
+            if transfer.minutes is None:
+                continue
+            walking = float(transfer.minutes)
+            walking_source = transfer.source
+            walking_note = f"walking {walking:.0f} min from provider transfer estimate"
 
         departure_delay = (
             status.delay_for_station(interchange.code) if known_status and status else 0
@@ -160,8 +202,9 @@ def find_alternatives(
             minutes=arrival_delay
         )
         available = (estimated_departure - estimated_arrival).total_seconds() / 60.0
-        required = transfer.minutes + safety_buffer + cutoff
-        buffer = available - required
+        waiting = (estimated_departure - estimated_arrival).total_seconds() / 60.0
+        required = round(walking + boarding + safety, 1)
+        buffer = round(available - required, 1)
         feasibility = score_feasibility(buffer)
 
         # Only feasible/marginal services are recommended. An infeasible train
@@ -170,25 +213,47 @@ def find_alternatives(
             continue
 
         freshness = status.freshness_seconds(now) if status else None
-        if status is None:
-            source_note = (
-                " Based on the provider timetable; no running status was supplied."
-                if not timetable.is_live
-                else " Based on the live provider timetable; no running status was supplied."
-            )
-        elif status.is_stale(now):
-            source_note = " Status data is stale, so this recommendation is timetable-based."
-        elif not known_status:
-            source_note = " Running status is unknown; this uses the scheduled timetable."
+        if known_status:
+            data_basis = DATA_BASIS_FRESH_RUNNING
+            if status is not None and status.delay_minutes:
+                source_note = (
+                    " Current running status shows this train running "
+                    f"{status.delay_minutes} min late; delays can still change."
+                )
+            else:
+                source_note = " Current running status shows this train on time."
         else:
-            source_note = ""
+            data_basis = DATA_BASIS_TIMETABLE_ONLY
+            if status is not None and status.is_stale(now):
+                source_note = (
+                    " Timetable only: the running status for this train is stale, so its "
+                    "old delay is not treated as guaranteed."
+                )
+            elif status is not None and status.status not in {
+                TrainStatus.ON_TIME,
+                TrainStatus.DELAYED,
+                TrainStatus.CANCELLED,
+            }:
+                source_note = (
+                    " Timetable only: current running status is unavailable for this train; "
+                    "the scheduled timetable is used."
+                )
+            else:
+                source_note = (
+                    " Timetable only: no running status was supplied for this train; "
+                    "the scheduled timetable is used. Check before boarding."
+                )
+
         booked_departure = format_ist_time(to_leg.scheduled_departure)
         reason = (
             f"Better than booked {to_leg.train.number} ({booked_departure}): departs "
             f"{interchange.code} at {format_ist_time(estimated_departure)} "
-            f"({format_ist_date(estimated_departure)}), after your estimated "
-            f"{format_ist_time(estimated_arrival)} arrival. Transfer + boarding needs "
-            f"{required:.0f} min, leaving a {buffer:+.0f} min buffer.{source_note}"
+            f"({format_ist_date(estimated_departure)}), reaching "
+            f"{final_destination.code} at {format_ist_time(estimated_arrival_at_destination)}. "
+            f"Your transfer needs {required:.0f} min ({walking_note} + {boarding:.0f} min "
+            f"boarding + {safety:.0f} min safety), leaving a {buffer:+.0f} min buffer after "
+            f"your estimated {format_ist_time(estimated_arrival)} arrival."
+            f"{source_note}"
         )
         candidates.append(
             AlternativeCandidate(
@@ -200,7 +265,7 @@ def find_alternatives(
                 scheduled_arrival=destination_stop.scheduled_arrival,
                 estimated_departure=estimated_departure,
                 estimated_arrival=estimated_arrival_at_destination,
-                transfer_buffer_minutes=round(buffer, 1),
+                transfer_buffer_minutes=buffer,
                 feasibility=feasibility,
                 rank=0,
                 reason=reason,
@@ -209,6 +274,14 @@ def find_alternatives(
                 ),
                 is_live=status.is_live if known_status and status else timetable.is_live,
                 data_freshness_seconds=round(freshness, 1) if freshness is not None else None,
+                walking_minutes=round(walking, 1),
+                boarding_allowance_minutes=round(boarding, 1),
+                safety_buffer_minutes=round(safety, 1),
+                personalised_required_minutes=required,
+                waiting_minutes=round(max(0.0, waiting), 1),
+                data_basis=data_basis,
+                additional_transfers=0,
+                walking_source=walking_source,
             )
         )
 
@@ -217,20 +290,29 @@ def find_alternatives(
             candidates=[],
             message=(
                 "The provider timetable has services on this route, but none leave enough "
-                "time for a feasible transfer after your estimated arrival. No alternative "
-                "is recommended rather than fabricating availability."
+                "time for a transfer using your saved walking, boarding and safety "
+                "requirements. No alternative is recommended rather than fabricating "
+                "availability."
             ),
         )
 
+    # Rank by: physical transfer feasibility, earliest arrival at the onward
+    # destination, shortest waiting time, data reliability (current running
+    # status before timetable-only), then largest remaining buffer and
+    # earliest departure. All candidates are direct (no extra transfers);
+    # personal mobility is already inside each candidate's feasibility.
     candidates.sort(
         key=lambda candidate: (
-            candidate.estimated_departure or candidate.scheduled_departure,
+            0 if candidate.feasibility is Feasibility.FEASIBLE else 1,
+            candidate.estimated_arrival or candidate.scheduled_arrival,
+            candidate.waiting_minutes if candidate.waiting_minutes is not None else 1e9,
+            0 if candidate.data_basis == DATA_BASIS_FRESH_RUNNING else 1,
             -candidate.transfer_buffer_minutes,
+            candidate.estimated_departure or candidate.scheduled_departure,
         )
     )
-    # Keep the earliest feasible departure per train; later days are only useful
-    # if no earlier service exists. This avoids ranking a next-day train above a
-    # same-day alternative simply because it has a larger buffer.
+    # Keep the best-ranked candidate per train; later days are only useful if
+    # no better service on that train exists.
     unique_candidates: list[AlternativeCandidate] = []
     seen_trains: set[str] = set()
     for candidate in candidates:
@@ -248,7 +330,8 @@ def find_alternatives(
         candidates=unique_candidates,
         message=(
             f"{len(unique_candidates)} feasible {_plural(len(unique_candidates))} found from "
-            f"{interchange.code} to {final_destination.code}, ranked by earliest departure."
+            f"{interchange.code} to {final_destination.code}. Ranked by feasibility, "
+            "destination arrival, waiting time and data reliability for your requirements."
         ),
     )
 

@@ -140,3 +140,25 @@ DATABASE_URL="postgresql+psycopg://fogmode:fogmode@localhost:5432/fogmode_verify
 - Keep existing tests passing; keep `required_transfer_minutes` semantics (walking + safety) and
   existing breakdown formula keys for backward compatibility.
 - Do not commit `.env`, `.venv`, `node_modules`, `.next`, or screenshots outside `docs/evidence`.
+
+## M3 status (completed)
+
+Branch `m3-rescue-mode`. Key modules: `backend/app/services/rescue.py`,
+`backend/app/api/v1/rescue.py`, `backend/app/schemas/rescue.py`,
+`backend/alembic/versions/e5f6a7b8c9d0_rescue_mode.py`,
+`frontend/components/rescue/rescue-panel.tsx`, `frontend/e2e/rescue.spec.ts`.
+Endpoints: `GET /api/v1/journeys/{id}/rescue`, `POST /api/v1/journeys/{id}/rescue/replan`,
+`GET /api/v1/journeys/{id}/rescue/active-replan`.
+
+E2E requires free ports (18100/13100) and a fresh migrated/seeded `fogmode_e2e`. Run from
+`frontend/`:
+
+```bash
+DATABASE_URL="postgresql+psycopg://fogmode:fogmode@localhost:5432/fogmode_e2e" \
+  PLAYWRIGHT_API_PORT=18100 PLAYWRIGHT_WEB_PORT=13100 \
+  PLAYWRIGHT_BASE_URL=http://127.0.0.1:13100 npx playwright test
+```
+
+Stop leftover listeners before reruns because `reuseExistingServer` is true. If the E2E database
+schema changed, drop/recreate `fogmode_e2e`, run `alembic upgrade head`, then `python -m app.db.seed`
+with `DATABASE_URL` set to that database.

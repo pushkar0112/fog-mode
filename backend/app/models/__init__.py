@@ -245,6 +245,9 @@ class Journey(TimestampMixin, Base):
     transfer_profile: Mapped[TransferProfile | None] = relationship(
         foreign_keys=[transfer_profile_id]
     )
+    replans: Mapped[list[JourneyReplan]] = relationship(
+        back_populates="journey", cascade="all, delete-orphan"
+    )
     legs: Mapped[list[JourneyLeg]] = relationship(
         back_populates="journey",
         cascade="all, delete-orphan",
@@ -416,6 +419,15 @@ class AlternativeRecommendation(Base):
         DateTime(timezone=True), nullable=True
     )
     transfer_buffer_minutes: Mapped[float | None] = mapped_column(Float, nullable=True)
+    walking_requirement_minutes: Mapped[float | None] = mapped_column(Float, nullable=True)
+    boarding_allowance_minutes: Mapped[float | None] = mapped_column(Float, nullable=True)
+    safety_buffer_minutes: Mapped[float | None] = mapped_column(Float, nullable=True)
+    personalised_required_minutes: Mapped[float | None] = mapped_column(Float, nullable=True)
+    waiting_minutes: Mapped[float | None] = mapped_column(Float, nullable=True)
+    data_basis: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="timetable_only"
+    )
+    additional_transfers: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     data_freshness_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     feasibility: Mapped[str] = mapped_column(String(20), nullable=False, default="unknown")
     rank: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
@@ -434,6 +446,60 @@ class AlternativeRecommendation(Base):
     __table_args__ = (
         CheckConstraint("rank >= 1", name="rank_positive"),
         Index("ix_alternatives_analysis_rank", "analysis_id", "rank", unique=True),
+    )
+
+
+class JourneyReplan(TimestampMixin, Base):
+    """A passenger-confirmed recovery plan applied to a journey leg.
+
+    The plan records the replaced onward service and any booking details that
+    became obsolete. It never represents a ticket purchase or reservation.
+    """
+
+    __tablename__ = "journey_replans"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    journey_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("journeys.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    analysis_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("connection_analyses.id", ondelete="SET NULL"), nullable=True
+    )
+    from_leg_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("journey_legs.id", ondelete="SET NULL"), nullable=True
+    )
+    to_leg_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("journey_legs.id", ondelete="SET NULL"), nullable=True
+    )
+    alternative_train_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("trains.id", ondelete="RESTRICT"), nullable=False
+    )
+    from_station_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("stations.id", ondelete="RESTRICT"), nullable=False
+    )
+    to_station_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("stations.id", ondelete="RESTRICT"), nullable=False
+    )
+    service_date: Mapped[date] = mapped_column(Date, nullable=False)
+    scheduled_departure: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    scheduled_arrival: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="confirmed")
+    reason: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    previous_onward: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    invalidated_booking: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
+    confirmed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    journey: Mapped[Journey] = relationship(back_populates="replans")
+    alternative_train: Mapped[Train] = relationship()
+    from_station: Mapped[Station] = relationship(foreign_keys=[from_station_id])
+    to_station: Mapped[Station] = relationship(foreign_keys=[to_station_id])
+
+    __table_args__ = (
+        CheckConstraint("status IN ('confirmed')", name="valid_replan_status"),
     )
 
 

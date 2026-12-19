@@ -252,6 +252,18 @@ function AlternativeCard({ alternative }: { alternative: Alternative }) {
           <Badge tone={feasible ? "signal" : "amber"} className="px-2 py-0">
             {alternative.feasibility}
           </Badge>
+          {alternative.data_basis ? (
+            <Badge
+              tone={alternative.data_basis === "fresh_running" ? "signal" : "outline"}
+              className="px-2 py-0"
+            >
+              {alternative.data_basis === "fresh_running"
+                ? alternative.is_live
+                  ? "live running status"
+                  : "current running status (simulated)"
+                : "timetable only"}
+            </Badge>
+          ) : null}
         </div>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[10px] text-ink-500">
           <TrainFront className="h-3 w-3 text-ink-300" />
@@ -261,6 +273,15 @@ function AlternativeCard({ alternative }: { alternative: Alternative }) {
           <span className="text-ink-300">·</span>
           {formatDate(alternative.service_date)}
         </p>
+        {alternative.personalised_required_minutes != null ? (
+          <p className="mt-1 font-mono text-[10px] text-ink-500">
+            personalised requirement:{" "}
+            {alternative.walking_requirement_minutes ?? "—"} walk +{" "}
+            {alternative.boarding_allowance_minutes ?? "—"} boarding +{" "}
+            {alternative.safety_buffer_minutes ?? "—"} safety ={" "}
+            {alternative.personalised_required_minutes} min · ticket availability not checked
+          </p>
+        ) : null}
         <p className="mt-1 text-[10px] leading-relaxed text-ink-400">{alternative.reason}</p>
       </div>
       <div className="text-right">

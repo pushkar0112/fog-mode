@@ -21,7 +21,7 @@ evidence recorded in [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md).
 | M0 | Baseline verification | Done (previous agent); re-verified in this pass | See baseline table above |
 | M1 | Correctness and reliability | Done (previous agent); re-verified in this pass | All 149 backend + 35 frontend tests passed unchanged before M2 edits |
 | M2 | Personalised connection intelligence | **Done** | See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) |
-| M3 | Intelligent Rescue Mode | Not started | Reuse existing `alternatives` engine/persistence; add ranked rescue experience, passenger-confirmed replanning, booking invalidation, integrated active-journey recovery UI |
+| M3 | Intelligent Rescue Mode | **Done** | Personalised alternatives, automatic activation, confirmed replanning, monitoring update, booking invalidation, integrated journey UI; verified and committed. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) |
 | M4 | Meaningful AWS integration | Not started | Existing SAM template + HMAC internal endpoint + SNS outbox already present from Phase 10B; needs review, validation, local execution evidence, documented cloud blockers |
 | M5 | Premium 3D Smart Boarding Navigator | Not started | Add train/coach/seat model, AC-3T data-driven coach layout, 2D fallback, boarding confirmation integrated with journey state |
 | M6 | Context-aware AI travel companion | Not started | Provider abstraction + Bedrock evaluation + deterministic fallback + 8 backend tools + structured UI actions + multilingual |
