@@ -152,9 +152,74 @@ Docs/evidence:
 - Baseline: `main` commit `d7c76e3` (“chore: M1 baseline checkpoint …”)
 - M2 commit on branch `m2-personalised-intelligence` (see `git log`).
 
-## Not yet completed (M6–M8)
+## M6 — Context-aware AI travel companion (Done)
 
-M6 AI companion, full M7 Winter Midnight redesign/accessibility audit, and M8 final packaging remain.
+**Core behaviour**
+
+- Stateless companion service over existing backend tools: `GET /api/v1/companion/meta` and
+  `POST /api/v1/companion/messages`. No new database migration; reads existing journey, risk,
+  rescue and boarding data. User-scoped: another user addressing a journey gets `404
+  journey_not_found`; journeys are never leaked in replies or tool calls.
+- Provider abstraction: Amazon Bedrock Converse tool loop when configured and available;
+  deterministic fallback otherwise. The reply always states which provider produced it
+  (`provider`, `provider_label`, `is_generative`, `fallback_active`, `fallback_reason`). Bedrock
+  failure or empty model output falls back honestly with a reason; tools still run.
+- Deterministic intent matcher (English, Hindi, Telugu) covers connection risk, why-it-is-risky,
+  train status and delays, Rescue Mode alternatives, boarding details, coach/berth highlight,
+  opening the 3D navigator. Kannada, Tamil and French are rejected with `422` until reviewed
+  translations exist.
+- Structured, validated UI actions: `open_boarding`, `highlight_coach`, `highlight_seat`
+  (coach `B1`–`B4`, berth `1`–`64`), and `replan` (confirmation-gated). Actions carry leg,
+  coach, berth and view; the boarding page reads `leg`, `coach`, `berth`, `view` query
+  parameters to highlight. Invalid coach/berth produce no action and an honest reply.
+- Plan changes are never applied by the companion: `propose_replan` returns a confirmation-gated
+  action; the passenger confirms through the existing `POST /journeys/{id}/rescue/replan`
+  endpoint. The companion reply states "Nothing changes until you confirm" and "Ticket
+  availability is not checked".
+- Voice/TTS is not implemented and is reported as unsupported (`voice_supported: false`).
+- Prompt-injection text is treated as data; it cannot change tools or rules, and no system
+  prompt or secret is revealed.
+
+**Frontend**
+
+- Floating `CompanionPanel` mounted on `/journeys/[id]`: launcher, dialog, provider badge,
+  language selector (English/Hindi/Telugu), message list, quick prompts, input with char limit,
+  action buttons, confirmation-gated replan card, toast on applied replan.
+- Companion actions navigate to `/journeys/{id}/boarding` with highlight/view query parameters.
+- `frontend/e2e/companion.spec.ts` (2 E2E tests): deterministic replies and action navigation
+  with a saved booking; confirmation-gated replan on a delayed journey.
+
+**API additions**
+
+- `GET /api/v1/companion/meta`
+- `POST /api/v1/companion/messages` — body `{message, journey_id?, language, history?}`.
+
+**Verification executed**
+
+- Backend: **182 passed** (175 + 7 in `tests/test_companion.py`), Ruff clean.
+- Frontend: `tsc --noEmit` clean, ESLint clean, production build passed, 40 unit tests passed.
+- E2E on `fogmode_e2e`: companion.spec.ts 2 passed; boarding.spec.ts and boarding.mobile.spec.ts
+  2 passed (4 total) with query-parameter highlight behaviour.
+- Voice/TTS is not implemented and is reported as unsupported (no untested voice claim).
+
+**Evidence**
+
+- `frontend/e2e/companion.spec.ts` (deterministic reply, action navigation, confirmation-gated
+  replan).
+
+**Remaining gaps**
+
+- No AWS/Bedrock credentials on this machine; cloud deployment and live Bedrock remain blocked.
+  Deterministic fallback is implemented and labelled.
+- M7 Winter Midnight UI/accessibility redesign and M8 final packaging remain.
+
+**Git checkpoint**
+
+- M6 commit on branch `m3-rescue-mode` (see `git log`).
+
+## Not yet completed (M7–M8)
+
+Full M7 Winter Midnight redesign/accessibility audit and M8 final packaging remain.
 See [MASTER_EXECUTION_PLAN.md](MASTER_EXECUTION_PLAN.md) and [HANDOVER.md](HANDOVER.md).
 
 ## M3 — Intelligent Rescue Mode (Done)

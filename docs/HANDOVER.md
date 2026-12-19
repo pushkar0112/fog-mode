@@ -2,8 +2,8 @@
 
 ## State at handover
 
-- Branch: `m2-personalised-intelligence` (baseline `main` at `d7c76e3`).
-- M0/M1 reproduced; M2 implemented and verified. M3–M8 not started.
+- Branch: `m3-rescue-mode` (baseline `main` at `d7c76e3`).
+- M0–M6 implemented and verified. M7–M8 not started.
 - Verification evidence: [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md).
 - Exact status: [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
 - Remaining plan: [MASTER_EXECUTION_PLAN.md](MASTER_EXECUTION_PLAN.md).
@@ -191,5 +191,22 @@ Notes:
 - Confirmation requires `confirm=true`; confirms clear obsolete alerts for the boarded leg.
 - Replanning (M3) clears all booking fields.
 - E2E database `fogmode_e2e` was migrated to the M5 schema (recreate/migrate/seed if reset).
-- Next: M6 AI companion (provider abstraction, deterministic fallback, backend tools, validated UI
-  actions, multi-language), then M7 Winter Midnight UI and M8 packaging.
+- Next: M7 Winter Midnight UI/accessibility and M8 packaging.
+
+## M6 status (completed)
+
+Branch `m3-rescue-mode`. No new migration. Key modules:
+`backend/app/api/v1/companion.py`, `backend/app/schemas/companion.py`,
+`backend/app/services/companion/` (`i18n.py`, `tools.py`, `provider.py`, `service.py`),
+`backend/tests/test_companion.py`, `frontend/components/companion/companion-panel.tsx`,
+`frontend/e2e/companion.spec.ts`.
+
+Endpoints: `GET /api/v1/companion/meta`, `POST /api/v1/companion/messages`.
+
+Notes:
+- Provider: Bedrock when configured/available, otherwise deterministic fallback, always labelled.
+- Languages: English/Hindi/Telugu. Kannada/Tamil/French rejected (422).
+- Voice/TTS not implemented; reported unsupported (`voice_supported: false`).
+- Boarding page reads `leg`, `coach`, `berth`, `view` query parameters for companion action
+  navigation and highlight.
+- E2E database `fogmode_e2e` must be migrated/seeded to the M5 schema; no schema change for M6.
