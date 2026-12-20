@@ -8,7 +8,7 @@
 
 **Winter Midnight release** · [Windows quick start](WINDOWS.md) · [Release checks](docs/RELEASE.md) · [Screens](docs/release-evidence/) · [AWS setup](docs/AWS_SETUP_GUIDE.md)
 
-Start with **Transfer profile** to compare the two passengers. Choose **Plan a journey**, load the demo route and simulate a delay. Simple mode reduces dashboard details. The sun button switches to light mode. Both preferences stay on this device.
+Open **Demo Lab** and switch from **On time** to **+45 min**. Both passengers have 45 minutes to change trains. One has 15 minutes spare and the other is three minutes short. The comparison leaves saved trips unchanged. Use **Run all scenarios** to update the four simulated journeys, then open **View rescue options** on Scenario C. Choose **Plan a journey**, load the demo route and simulate a delay. Simple mode reduces dashboard details. The sun button switches to light mode. Both preferences stay on this device.
 
 
 **Know before the connection disappears.**

@@ -59,7 +59,7 @@ test("planner creates a journey, simulates a delay and produces recovery data", 
 
 test("demo lab applies scenarios and settings persist", async ({ page }) => {
   await page.goto("/demo");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Break a connection");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("One delay.");
   await page.getByRole("button", { name: /Run all scenarios/i }).click();
   await expect(page.getByText("All scenarios applied")).toBeVisible({ timeout: 30_000 });
 
@@ -76,11 +76,13 @@ test("demo lab applies scenarios and settings persist", async ({ page }) => {
   await delaySwitch.click();
   await page.getByRole("button", { name: /Save changes/i }).first().click();
   await expect(page.getByText("Preferences saved")).toBeVisible({ timeout: 15_000 });
-  const after = await delaySwitch.getAttribute("aria-checked");
-  expect(after).not.toBe(initially);
+  await page.reload();
+  await expect(delaySwitch).toHaveAttribute("aria-checked", initially === "true" ? "false" : "true");
 
   // Restore the preference so repeated runs remain idempotent.
   await delaySwitch.click();
   await page.getByRole("button", { name: /Save changes/i }).first().click();
   await expect(page.getByText("Preferences saved")).toBeVisible({ timeout: 15_000 });
+  await page.reload();
+  await expect(delaySwitch).toHaveAttribute("aria-checked", initially!);
 });
