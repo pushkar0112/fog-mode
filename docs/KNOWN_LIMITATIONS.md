@@ -1,7 +1,6 @@
 # Fog Mode — Known Limitations
 
-Current status: M6 complete (M0–M6 implemented and verified). M7 (Winter Midnight redesign /
-accessibility) and M8 (final packaging) remain partially addressed.
+See [release verification](RELEASE.md) for the final local test scope.
 
 ## Product / data
 
@@ -20,12 +19,9 @@ accessibility) and M8 (final packaging) remain partially addressed.
 
 ## Engineering / test coverage
 
-- Playwright E2E was not re-run in this pass (11 tests reported by the previous agent). Browser
-  binaries were not installed in the fresh workspace.
-- Docker image builds, Compose runtime and AWS SAM validation were not re-run in this pass.
-- No AWS credentials, `aws` CLI or `sam` CLI were available. No cloud deployment was attempted.
-- AI provider (Bedrock) is optional: when credentials are absent the companion uses the labelled
-  deterministic fallback. Voice/TTS is not implemented.
+- Desktop and mobile browser checks use Chromium emulation. Windows Docker and physical phone testing remain outstanding.
+- Cloud resources, real SNS delivery, RailRadar and live Bedrock have not been verified.
+- The companion falls back to labelled deterministic answers. Read aloud needs an installed local voice for the reply language. No microphone input.
 - Automatic journey recalculation after profile edits/deletes calls `refresh_journey(...,
   notify=False)`) so automatic profile maintenance does not spam notifications. Explicit assignment
   via `PUT /journeys/{id}/transfer-profile` uses normal deduplicated notifications.
@@ -36,16 +32,4 @@ accessibility) and M8 (final packaging) remain partially addressed.
 - Existing seeded analysis rows created before M2 have no `personalisation` block. The serializer
   derives personalised numbers from stored columns and falls back to empty personalisation detail
   for those older rows. Running a refresh recalculates them with full metadata.
-- M7 full Winter Midnight redesign, Simple/Advanced modes and a complete accessibility audit are
-  not yet done; the existing UI keeps reduced-motion support and focus-visible outlines.
-- M8 packaging (Docker, Makefile, .env.example, scripts, docs) is present; final submission assets
-  (architecture diagram, demo video) remain optional.
-
-## Local environment notes
-
-- The workspace initially had no `.env`. The app defaults work for local development; copy
-  `.env.example` to `.env` and `frontend/.env.local` before running the launcher or Docker setup.
-- Existing process on ports 3000/8000 belonged to an unrelated project (`D:\Hackathon\aws`) and was
-  left untouched. Verification used ports 8100 (API) and 3100 (web) with a temporary database.
-- `next typegen` must run before a standalone `tsc --noEmit` on a clean checkout because Next.js
-  generates `LayoutProps` in `.next/types`. `npm run build` runs type generation itself.
+- The 3A walkthrough covers fictional coaches B1–B4 with berths 1–64. It cannot locate a coach on a physical platform.

@@ -43,6 +43,7 @@ export function CompanionPanel({
   const [open, setOpen] = useState(false);
   const [meta, setMeta] = useState<CompanionMeta | null>(null);
   const [metaError, setMetaError] = useState<string | null>(null);
+  const [speechStatus,setSpeechStatus]=useState("");
   const [language, setLanguage] = useState("en");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -74,12 +75,12 @@ export function CompanionPanel({
 
   useEffect(() => {
     if (!open) return;
-    inputRef.current?.focus();
+    inputRef.current?.focus({preventScroll:true});
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
         setOpen(false);
-        launcherRef.current?.focus();
+        requestAnimationFrame(()=>launcherRef.current?.focus({preventScroll:true}));
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -91,6 +92,16 @@ export function CompanionPanel({
     listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [open, messages, busy]);
 
+  function readReply(text:string, lang:string){
+    if(!window.speechSynthesis){setSpeechStatus("Read aloud is unavailable on this device.");return}
+    const voice = window.speechSynthesis.getVoices().find(v=>v.localService && v.lang.split("-")[0]===lang);
+    if(!voice){setSpeechStatus("No local voice for this language. The reply is available as text.");return}
+    window.speechSynthesis.cancel();
+    const line=new SpeechSynthesisUtterance(text);
+    line.lang=voice.lang;line.voice=voice;line.onerror=()=>setSpeechStatus("Playback unavailable.");
+    setSpeechStatus("");window.speechSynthesis.speak(line);
+  }
+  useEffect(()=>()=>{if(open) window.speechSynthesis?.cancel()},[open]);
   function id() {
     nextId.current += 1;
     return nextId.current;
@@ -189,7 +200,7 @@ export function CompanionPanel({
           onClick={() => setOpen(true)}
           aria-label="Ask Fog Companion"
           aria-expanded={open}
-          className="fixed bottom-5 right-4 z-40 inline-flex items-center gap-2 rounded-full bg-[#0d1b33] px-4 py-3 text-xs font-semibold text-white shadow-[0_18px_40px_-16px_rgba(8,19,38,0.9)] transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f6b24a] sm:bottom-6 sm:right-6"
+          className="companion-launch inline-flex w-full items-center justify-center lg:w-auto gap-2 rounded-full bg-[#0d1b33] px-4 py-3 text-xs font-semibold text-white shadow-[0_18px_40px_-16px_rgba(8,19,38,0.9)] transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f6b24a]"
         >
           <Sparkles className="h-4 w-4 text-[#f6b24a]" />
           Ask Fog Companion
@@ -202,7 +213,7 @@ export function CompanionPanel({
           aria-label="Fog Companion"
           aria-modal="false"
           data-testid="companion-panel"
-          className="fixed bottom-20 left-3 right-3 z-50 flex max-h-[78vh] flex-col overflow-hidden rounded-3xl border border-ink-900/10 bg-white shadow-[0_30px_80px_-30px_rgba(8,19,38,0.7)] sm:bottom-24 sm:left-auto sm:right-6 sm:w-[400px]"
+          className="fixed bottom-20 left-3 right-3 z-50 flex max-h-[min(78dvh,calc(100dvh-7rem))] flex-col overflow-hidden rounded-3xl border border-ink-900/10 bg-white shadow-[0_30px_80px_-30px_rgba(8,19,38,0.7)] sm:bottom-24 sm:left-auto sm:right-6 sm:w-[400px]"
         >
           <header className="flex items-start justify-between gap-3 bg-[#081326] px-4 py-3.5 text-white">
             <div className="min-w-0">
@@ -217,7 +228,7 @@ export function CompanionPanel({
               type="button"
               onClick={() => {
                 setOpen(false);
-                launcherRef.current?.focus();
+                requestAnimationFrame(()=>launcherRef.current?.focus({preventScroll:true}));
               }}
               aria-label="Close companion"
               className="rounded-full p-1.5 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
@@ -314,13 +325,15 @@ export function CompanionPanel({
                         : "border border-ink-900/[0.08] bg-white text-ink-700",
                   )}
                 >
-                  <p className="whitespace-pre-wrap">{message.content}</p>
+                  <p lang={message.reply?.language} className="whitespace-pre-wrap break-words">{message.content}</p>
                   {message.reply ? (
                     <>
                       <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-ink-400">
                         {message.reply.provider_label}
                         {message.reply.fallback_active ? " · fallback" : ""}
                       </p>
+                      <button type="button" className="underline" onClick={()=>readReply(message.content, message.reply?.language??language)}>Read aloud</button>
+                      {speechStatus && <p role="status">{speechStatus}</p>}
                       {message.reply.actions.length ? (
                         <div className="flex flex-col gap-1.5 pt-1">
                           {message.reply.actions.map((action, index) =>
@@ -405,8 +418,7 @@ export function CompanionPanel({
               <Info className="mt-0.5 h-3 w-3 shrink-0" />
               <span>
                 Answers use only your journey data and the backend risk engine. No seat, berth
-                or ticket availability is claimed. Plan changes need your confirmation. Text
-                only — voice is not enabled.
+                or ticket availability is claimed. Plan changes need your confirmation. Speech playback depends on installed local voices.
               </span>
             </p>
           </form>

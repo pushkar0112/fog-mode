@@ -678,7 +678,7 @@ export default function BoardingPage() {
                         Yes, confirm boarding
                       </Button>
                       <Button
-                        variant="ghost"
+                        variant="secondary"
                         size="sm"
                         disabled={busy === "confirm"}
                         onClick={() => setConfirmOpen(false)}

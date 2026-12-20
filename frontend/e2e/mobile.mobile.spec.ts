@@ -61,3 +61,13 @@ test("mobile train workflow covers planning, monitoring, risk and notifications"
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Notifications");
   await expectNoHorizontalOverflow(page);
 });
+
+test("mobile companion stays above quick navigation",async({page})=>{
+ await page.goto("/journeys");
+ const id=await page.evaluate(async()=> (await (await fetch('/api/v1/journeys')).json()).items[0].id);
+ await page.goto("/journeys/"+id);
+ await page.getByRole("button",{name:"Ask Fog Companion"}).click();
+ await expect(page.getByTestId("companion-input")).toBeFocused();
+ await page.keyboard.press("Escape");
+ await expect(page.getByTestId("companion-panel")).toBeHidden();
+});

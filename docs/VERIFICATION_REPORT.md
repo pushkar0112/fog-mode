@@ -1,5 +1,12 @@
 # Fog Mode — Verification Report
 
+## Winter Midnight release · M7 and M8
+
+[Final release checks](RELEASE.md) supersede the milestone records below. Source baseline is `cherry` at `f564640`. Display controls, journey summaries, companion access and fit-to-screen boarding scenes are included. Use [Windows setup](../WINDOWS.md) and the [recording plan](HACKATHON_DEMO_SCRIPT.md).
+
+## Earlier milestone history
+
+
 This report records commands actually run and their observed results. Hardware: Windows desktop,
 Git Bash, Node v22.23.1, npm 10.9.8, Docker 29.7.2, Python 3.12.12 (uv-managed interpreter used to
 create `backend/.venv`). PostgreSQL 16 in existing local container `fogmode-postgres`.

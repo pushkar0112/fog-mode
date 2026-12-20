@@ -36,9 +36,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="en"
+      lang="en" suppressHydrationWarning
       className={`${manrope.variable} ${ibmPlexMono.variable} ${instrumentSerif.variable} h-full antialiased`}
     >
+      <head><script dangerouslySetInnerHTML={{__html:`try{for(const k of ["theme","mode"]){const v=localStorage.getItem("fog-"+k);if(v)document.documentElement.dataset[k]=v}}catch{}`}}/></head>
       <body className="min-h-full bg-mist-50 text-ink-900">{children}</body>
     </html>
   );

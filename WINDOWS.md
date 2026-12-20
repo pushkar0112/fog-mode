@@ -1,4 +1,4 @@
-# Fog Mode M1 on Windows
+# Fog Mode M8 on Windows
 
 Extract the complete project, start Docker Desktop with Linux containers and open PowerShell in the folder containing Start-FogMode.cmd. The first build downloads images, packages and fonts. The local Compose project uses ports 3000, 8000 and 5432. Stop other copies of the same stack before switching versions. Docker reuses the existing fog-mode-local database volume.
 
@@ -19,6 +19,6 @@ docker compose -f infrastructure/local/docker-compose.yml --profile app logs --t
 
 ## Engineering notes
 
-The source snapshot is based on pushkar0112/fog-mode at 28a484b. The local Docker stack uses mock railway data. No AWS account is needed. The optional AWS SAM parameter SnsDemoRecipientId restricts publication to a single user UUID and formats a readable alert. Only use it with an isolated topic subscribed by that passenger alone. Other users' items fail delivery in this configuration. Leaving it empty retains the original JSON operations topic, which must never be used for passenger subscriptions. This is not multi-user delivery. No real messages were sent during verification.
+The release extends pushkar0112/fog-mode at cherry f564640. The local Docker stack uses mock railway data. No AWS account is needed. The optional AWS SAM parameter SnsDemoRecipientId restricts publication to a single user UUID and formats a readable alert. Only use it with an isolated topic subscribed by that passenger alone. Other users' items fail delivery in this configuration. Leaving it empty retains the original JSON operations topic, which must never be used for passenger subscriptions. This is not multi-user delivery. No real messages were sent during verification.
 
 When a station has only fictional walking times, RailRadar mode leaves transfer time unknown. Real passenger guidance needs trustworthy station data. The simulated test for delay transitions explicitly supplies mock walk estimates.

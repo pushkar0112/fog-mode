@@ -5,9 +5,11 @@ Revises: 8f3c2a1b7d9e
 Create Date: 2026-12-17 13:15:00.000000
 
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "9a4d3e2f1c0b"

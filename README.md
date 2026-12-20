@@ -1,5 +1,10 @@
 # Fog Mode
 
+**Winter Midnight release** · [Windows quick start](WINDOWS.md) · [Release checks](docs/RELEASE.md) · [Screens](docs/release-evidence/) · [AWS setup](docs/AWS_SETUP_GUIDE.md)
+
+Start with **Transfer profile** to compare the two passengers. Choose **Plan a journey**, load the demo route and simulate a delay. Simple mode reduces dashboard details. The sun button switches to light mode. Both preferences stay on this device.
+
+
 **Know before the connection disappears.**
 
 Fog Mode is a local, fully simulated train-connection risk monitor. It watches a passenger's
@@ -7,8 +12,7 @@ multi-leg journey, calculates whether each transfer is still reachable, explains
 provider-sourced recovery options, and raises deduplicated alerts when the situation changes.
 
 > **Demo data notice.** Every station, train, timetable and delay in this repository is fictional
-> and clearly labelled as simulated. No live railway API, booking system or production
-> authentication is included. Do not use this build for real travel decisions.
+> and clearly labelled as simulated. The default demo uses no live railway feed and makes no ticket bookings. Do not use this build for real travel decisions.
 
 ![Fog Mode stack](https://img.shields.io/badge/stack-Next.js%20%2B%20FastAPI%20%2B%20PostgreSQL-0f172a)
 
@@ -152,7 +156,7 @@ the `UNKNOWN` verdict.
 
 ## Scope and limitations
 
-- Single demo passenger, no authentication, no multi-tenancy. This is deliberate and documented.
+- Local demo mode permits a shared demonstration account. Avoid entering real ticket information. Account sign-in is also available.
 - The provider defaults to `MockTrainDataProvider` (`TRAIN_DATA_PROVIDER=mock`), which requires no API key and makes no external requests.
 - Optional live integration is available via `RailRadarProvider` (`TRAIN_DATA_PROVIDER=railradar` with `RAILRADAR_API_KEY` from <https://railradar.in/docs>). The free tier allows 500 requests/month and 30 requests/minute; Fog Mode caches schedules (24h default) and live status (15m default), tracks `X-RateLimit-*` headers, and retains last-known live observations with their original `source_updated_at` timestamp (falling back to `UNKNOWN` when unavailable or stale, or to clearly labelled `simulated` data only if `RAILRADAR_FALLBACK_TO_MOCK=true`).
 - Alternatives reflect timetable feasibility only. Seat inventory and fares are not modelled, and

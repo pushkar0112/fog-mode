@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 
-const EVIDENCE_DIR = path.resolve(__dirname, "../../docs/evidence");
+const EVIDENCE_DIR = path.resolve(__dirname, "../test-results/boarding-evidence");
 
 test("Smart Boarding Navigator fits a mobile viewport and offers the 2D plan", async ({
   page,
