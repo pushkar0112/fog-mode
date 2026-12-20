@@ -1,5 +1,11 @@
 # Fog Mode
 
+**Travel beyond uncertainty.**
+
+![Signature dashboard](docs/m9-screens/-dashboard-1366-dark.png)
+
+[M9 design system](docs/M9_DESIGN_SYSTEM.md) · [Visual review](docs/M9_VISUAL_ACCEPTANCE.md)
+
 **Winter Midnight release** · [Windows quick start](WINDOWS.md) · [Release checks](docs/RELEASE.md) · [Screens](docs/release-evidence/) · [AWS setup](docs/AWS_SETUP_GUIDE.md)
 
 Start with **Transfer profile** to compare the two passengers. Choose **Plan a journey**, load the demo route and simulate a delay. Simple mode reduces dashboard details. The sun button switches to light mode. Both preferences stay on this device.
