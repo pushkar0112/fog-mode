@@ -97,3 +97,63 @@ def test_alternatives_are_not_invented_when_arrival_unknown(db):
     )
     assert result.candidates == []
     assert "estimated arrival" in result.message.lower()
+
+
+def test_stale_delay_cannot_rescue_an_unreachable_train(db, monkeypatch):
+    from dataclasses import replace
+    from datetime import timedelta
+
+    from app.core.constants import TrainStatus
+
+    user, journey, _ = _scenario_c(db)
+    service = TrainDataService(db)
+    incoming, onward = journey.legs
+    runtime = service.status_for_leg(incoming)
+    # FM2005 leaves at 14:15. Five minutes is insufficient unless delayed.
+    runtime.estimated_arrival = runtime.estimated_arrival.replace(hour=14, minute=10)
+    original = service.provider.get_running_status
+
+    def delayed(number, day, *, now):
+        return replace(
+            original(number, day, now=now),
+            status=TrainStatus.DELAYED,
+            delay_minutes=60,
+            stop_delays={},
+            captured_at=now - timedelta(hours=1),
+        )
+
+    monkeypatch.setattr(service.provider, "get_running_status", delayed)
+    result = find_alternatives(db, service, incoming, onward, runtime, user)
+    assert result.candidates
+    for item in result.candidates:
+        assert item.timetable.train_number != "FM2005"
+        assert item.estimated_departure == item.scheduled_departure
+        assert item.estimated_arrival == item.scheduled_arrival
+        assert "stale" in item.reason and not item.is_live
+
+
+def test_missing_onward_status_and_cancellation_without_delay(db, monkeypatch):
+    from dataclasses import replace
+
+    from app.core.constants import RiskLevel, TrainStatus
+    from app.services.risk_engine.engine import evaluate_connection
+
+    user, journey, _ = _scenario_c(db)
+    service = TrainDataService(db)
+    incoming, onward = journey.legs
+    first = service.status_for_leg(incoming)
+    first.estimated_arrival = first.scheduled_arrival
+    status = service.status_for_leg(onward).status
+    for update, expected in [
+        (None, RiskLevel.UNKNOWN),
+        (replace(status, status=TrainStatus.UNKNOWN, delay_minutes=None), RiskLevel.UNKNOWN),
+        (replace(status, status=TrainStatus.CANCELLED, delay_minutes=None), RiskLevel.MISSED),
+    ]:
+        monkeypatch.setattr(
+            service.provider, "get_running_status", lambda *a, value=update, **kw: value
+        )
+        second = service.status_for_leg(onward)
+        context, _ = service.build_connection_context(
+            journey, incoming, onward, first, second, user
+        )
+        assert evaluate_connection(context).risk_level == expected

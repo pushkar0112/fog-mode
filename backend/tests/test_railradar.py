@@ -475,3 +475,10 @@ def test_explicit_mock_fallback_is_labelled_simulated(db):
     assert fb_status is not None
     assert fb_status.is_live is False
     assert fb_status.data_source == DataSource.SIMULATED.value
+
+
+def test_live_provider_does_not_reuse_fictional_walk_times(db, monkeypatch):
+    monkeypatch.setattr(settings, "railradar_api_key", "test-no-network")
+    transfer = RailRadarProvider(db).get_transfer_estimate("MAS", "8", "3")
+    assert transfer.minutes is None
+    assert transfer.source == "unverified_station"

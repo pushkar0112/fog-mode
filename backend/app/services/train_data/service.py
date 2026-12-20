@@ -232,7 +232,9 @@ class TrainDataService:
             or (to_stop.platform if to_stop else None)
         )
 
-        if status is None or status.status is TrainStatus.UNKNOWN or status.delay_minutes is None:
+        if status is None or status.status is TrainStatus.UNKNOWN or (
+            status.delay_minutes is None and status.status is not TrainStatus.CANCELLED
+        ):
             estimated_departure = None
             estimated_arrival = None
             delay = None
@@ -331,7 +333,10 @@ class TrainDataService:
             for value in (from_runtime.data_captured_at, to_runtime.data_captured_at)
             if value is not None
         ]
-        captured = min(captured_candidates) if captured_candidates else None
+        # One fresh leg cannot establish the freshness of the other.
+        captured = min(captured_candidates) if len(captured_candidates) == 2 else None
+        if to_runtime.estimated_departure is None and not to_runtime.is_cancelled:
+            captured = None
         confidences = [
             value for value in (from_runtime.confidence, to_runtime.confidence) if value is not None
         ]

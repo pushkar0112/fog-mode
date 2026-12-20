@@ -18,6 +18,7 @@ from app.services.monitoring_scheduler import (
     run_monitoring_cycle,
     stop_monitoring,
 )
+from app.services.train_data.mock import MockTrainDataProvider
 from app.services.train_data.quota import RailRadarQuotaManager
 from app.services.train_data.railradar import RailRadarProvider
 from app.services.train_data.railradar_client import RailRadarClient
@@ -264,6 +265,10 @@ def test_risk_and_notification_transitions_delay_escalation_recovery_reentry_and
         return httpx.Response(200, json=_schedule_json(num, "SBC", "MAS"))
 
     service, _ = _mock_railradar_provider(db, handler=handler, poll_interval=1)
+
+    # This simulated lifecycle needs simulated walking times alongside the mock train feed.
+    # Production RailRadar must not infer a real transfer from a fictional station.
+    service.provider.get_transfer_estimate = MockTrainDataProvider(db).get_transfer_estimate
 
     # 1. Baseline SAFE (0 min delay)
     r1 = refresh_journey(db, journey, now=now, data_service=service)

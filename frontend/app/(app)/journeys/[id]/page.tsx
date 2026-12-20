@@ -42,6 +42,7 @@ import { DataSourceBanner } from "@/components/risk/data-source";
 import { ConnectionCard } from "@/components/risk/connection-card";
 import { LegTimeline } from "@/components/journeys/leg-timeline";
 import { JourneyProfileCard } from "@/components/personalisation/journey-profile-card";
+import { RescuePanel } from "@/components/rescue/rescue-panel";
 
 export default function JourneyDetailPage() {
   const params = useParams<{ id: string }>();
@@ -447,6 +448,7 @@ export default function JourneyDetailPage() {
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.55fr_1fr]">
         <div className="min-w-0 space-y-5">
+          <RescuePanel journeyId={journey.id} journey={journey} onChanged={revalidateAll} />
           <div className="overflow-hidden rounded-[1.5rem] border border-ink-900/[0.08] bg-white">
             <div className={cn("h-1 w-full", style.bar)} />
             <div className="p-5 sm:p-6">

@@ -13,6 +13,7 @@ from app.api.v1 import (
     monitoring,
     notifications,
     profiles,
+    rescue,
     simulation,
     stations,
     trains,
@@ -30,6 +31,7 @@ api_router.include_router(profiles.router)
 api_router.include_router(monitoring.router)
 api_router.include_router(internal.router)
 api_router.include_router(connections.router)
+api_router.include_router(rescue.router)
 api_router.include_router(notifications.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(settings_routes.router)

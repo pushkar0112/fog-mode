@@ -647,4 +647,15 @@ class RailRadarProvider(TrainDataProvider):
         from_platform: str | None,
         to_platform: str | None,
     ) -> TransferEstimate:
+        # The demo station catalogue uses fictional walk times, even for real codes.
+        demo = self.db.scalar(select(Station.is_demo).where(Station.code == station_code.upper()))
+        if demo:
+            return TransferEstimate(
+                minutes=None,
+                source="unverified_station",
+                from_platform=from_platform,
+                to_platform=to_platform,
+                platforms_known=bool(from_platform and to_platform),
+                note="Only simulated transfer times exist for this station.",
+            )
         return self._mock.get_transfer_estimate(station_code, from_platform, to_platform)
