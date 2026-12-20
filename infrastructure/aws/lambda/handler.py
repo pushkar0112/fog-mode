@@ -340,6 +340,7 @@ def _deliver_batch(
 ) -> dict[str, Any]:
     """Publish claimed outbox rows to SNS and build backend acknowledgement records."""
     topic_arn = (os.environ.get("SNS_TOPIC_ARN") or "").strip()
+    recipient = (os.environ.get("SNS_DEMO_RECIPIENT_ID") or "").strip()
     if not delivery_batch:
         return {
             "skipped": True,
@@ -370,6 +371,15 @@ def _deliver_batch(
             failed += 1
             _log("ERROR", "invalid_delivery_batch_item", outbox_id=outbox_id)
             continue
+        if recipient and item.get("recipient_id") != recipient:
+            failed += 1
+            results.append({
+                "outbox_id": outbox_id,
+                "claim_token": claim_token,
+                "status": "failed",
+                "error": "recipient_not_configured",
+            })
+            continue
         if not topic_arn:
             failed += 1
             results.append(
@@ -394,10 +404,18 @@ def _deliver_batch(
             "simulated": notification.get("simulated"),
         }
         try:
+            body = json.dumps(message, separators=(",", ":"), sort_keys=True)
+            if recipient:
+                label = "Fog Mode demo (simulated)" if message["simulated"] else "Fog Mode"
+                lines = [label, message["title"], message["message"]]
+                if message["reason"] != message["message"]:
+                    lines.append(message["reason"])
+                lines.append("Open Fog Mode to check your connection and alternatives.")
+                body = "\n\n".join(str(line) for line in lines if line)
             response = client.publish(
                 TopicArn=topic_arn,
                 Subject=_sns_subject(str(notification.get("title") or "Fog Mode alert")),
-                Message=json.dumps(message, separators=(",", ":"), sort_keys=True),
+                Message=body,
                 MessageAttributes={
                     "notification_type": {
                         "DataType": "String",

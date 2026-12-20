@@ -129,6 +129,7 @@ def claim_pending_deliveries(
                 "claim_token": claim_token,
                 "attempt": row.attempt_count,
                 "event_id": event_id,
+                "recipient_id": str(notification.user_id),
                 "notification": notification_event_payload(notification),
             }
         )

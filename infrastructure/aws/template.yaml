@@ -38,6 +38,11 @@ Parameters:
     Type: String
     Default: fogmode-monitoring-schedule
     Description: EventBridge rule name.
+  SnsDemoRecipientId:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    Description: Optional passenger UUID for an isolated single-subscriber demo topic.
   SnsTopicName:
     Type: String
     Default: fogmode-alerts
@@ -174,6 +179,7 @@ Resources:
           FOGMODE_HMAC_MAX_SKEW_SECONDS: !Ref HmacMaxSkewSeconds
           FOGMODE_BACKEND_TIMEOUT_SECONDS: !Ref BackendTimeoutSeconds
           SNS_TOPIC_ARN: !Ref AlertTopic
+          SNS_DEMO_RECIPIENT_ID: !Ref SnsDemoRecipientId
           LOG_LEVEL: INFO
       Tags:
         Application: fogmode
