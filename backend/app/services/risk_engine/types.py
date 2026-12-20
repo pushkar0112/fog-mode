@@ -73,6 +73,10 @@ class ConnectionRiskContext:
     first_train_cancelled: bool = False
     connecting_train_cancelled: bool = False
     now: datetime | None = None
+    # Optional explanation of how walking/boarding/safety values were resolved
+    # (for example from a passenger's transfer profile). It never changes the
+    # deterministic formula; it is recorded so the result can be explained.
+    personalisation: dict | None = None
 
 
 @dataclass(frozen=True)

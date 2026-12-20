@@ -168,4 +168,13 @@ describe("planner feasibility", () => {
       ),
     ).toBe(false);
   });
+
+  it("requires time for the platform walk, boarding and personal safety buffer", () => {
+    const first = { arrival: "2026-12-18T13:00:00+05:30" };
+    const train = option("2026-12-18T13:30:00+05:30", "2026-12-18T18:00:00+05:30");
+    train.transfer = { walk: 12, boarding: 10, safety: 8, required: 30, source: "platform_matrix" };
+    expect(isConnectionImpossible(train, first)).toBe(false);
+    expect(isConnectionImpossible(train, { arrival: "2026-12-18T13:01:00+05:30" })).toBe(true);
+    expect(isConnectionImpossible({ ...train, transfer: null }, { arrival: train.departure })).toBe(true);
+  });
 });

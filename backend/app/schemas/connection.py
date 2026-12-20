@@ -20,6 +20,15 @@ class AlternativeOut(BaseModel):
     estimated_departure: datetime | None = None
     estimated_arrival: datetime | None = None
     transfer_buffer_minutes: float | None = None
+    walking_requirement_minutes: float | None = None
+    boarding_allowance_minutes: float | None = None
+    safety_buffer_minutes: float | None = None
+    personalised_required_minutes: float | None = None
+    waiting_minutes: float | None = None
+    additional_transfers: int = 0
+    data_basis: str = "timetable_only"
+    booking_verification_required: bool = True
+    can_replan: bool = False
     feasibility: str
     rank: int
     reason: str
@@ -47,6 +56,14 @@ class ConnectionAnalysisOut(BaseModel):
     boarding_cutoff_minutes: float
     transfer_minutes: float | None = None
     safety_buffer_minutes: float
+    walking_requirement_minutes: float | None = None
+    boarding_allowance_minutes: float | None = None
+    personalised_required_minutes: float | None = None
+    remaining_margin_minutes: float | None = None
+    additional_delay_tolerance_minutes: float = 0.0
+    delay_tolerance_before_high_risk_minutes: float = 0.0
+    personalisation: dict = Field(default_factory=dict)
+    data_captured_at: datetime | None = None
     uncertainty_minutes: float
     data_freshness_seconds: float | None = None
     is_data_stale: bool = False
@@ -140,6 +157,12 @@ class AnalyzeConnectionResponse(BaseModel):
     boarding_cutoff_minutes: float
     transfer_minutes: float | None = None
     safety_buffer_minutes: float
+    walking_requirement_minutes: float | None = None
+    boarding_allowance_minutes: float | None = None
+    personalised_required_minutes: float | None = None
+    remaining_margin_minutes: float | None = None
+    additional_delay_tolerance_minutes: float = 0.0
+    delay_tolerance_before_high_risk_minutes: float = 0.0
     uncertainty_minutes: float
     data_freshness_seconds: float | None = None
     is_data_stale: bool

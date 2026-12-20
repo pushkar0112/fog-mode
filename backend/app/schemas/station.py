@@ -34,6 +34,14 @@ class StationListOut(BaseModel):
     total: int
 
 
+class ScheduledTransfer(BaseModel):
+    walk: float | None
+    source: str
+    boarding: int
+    safety: int
+    required: float | None
+
+
 class TrainOptionOut(BaseModel):
     train_id: UUID
     train_number: str
@@ -49,6 +57,7 @@ class TrainOptionOut(BaseModel):
     to_platform: str | None = None
     data_source: str
     is_live: bool
+    transfer: ScheduledTransfer | None = None
 
 
 class TrainOptionListOut(BaseModel):

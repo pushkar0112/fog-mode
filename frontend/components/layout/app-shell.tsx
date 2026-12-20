@@ -21,6 +21,7 @@ import {
   Settings,
   ShieldAlert,
   TrainFront,
+  UserRound,
   X,
 } from "lucide-react";
 import { api } from "@/services/api";
@@ -38,6 +39,7 @@ const NAV = [
   { href: "/alternatives", label: "Alternatives", icon: GitBranch },
   { href: "/notifications", label: "Notifications", icon: Bell },
   { href: "/flights", label: "Flight mode", icon: Plane },
+  { href: "/profiles", label: "Transfer profile", icon: UserRound },
   { href: "/demo", label: "Demo lab", icon: FlaskConical },
   { href: "/settings", label: "Settings", icon: Settings },
 ];

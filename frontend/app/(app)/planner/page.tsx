@@ -64,7 +64,7 @@ export default function PlannerPage() {
       : null;
 
   const leg1 = useSWR(leg1Key, () => api.availableTrains(leg1From, leg1To, date));
-  const leg2 = useSWR(leg2Key, () => api.availableTrains(leg1To, leg2To, date));
+
 
   const leg1Items = leg1.data?.items ?? [];
   const preferredFirst = preferred.first
@@ -73,6 +73,10 @@ export default function PlannerPage() {
   const first =
     leg1Items.find((item) => choiceKey(item) === leg1Choice) ?? preferredFirst ?? leg1Items[0] ?? null;
 
+  const leg2 = useSWR(
+    leg2Key && first ? [leg2Key, first.to_platform, "connections"] : null,
+    () => api.connectionOptions(leg1To, leg2To, date, first?.to_platform ?? null),
+  );
   const leg2Items = leg2.data?.items ?? [];
   const feasibleSecond = first
     ? leg2Items.filter((item) => !isConnectionImpossible(item, first))
@@ -169,7 +173,7 @@ export default function PlannerPage() {
     if (mode === "connection" && !second) {
       setError(
         noFeasibleConnection
-          ? "No connecting train departs after the first train arrives. Choose another first train or travel date."
+          ? "No onward train fits your transfer time. Choose another first train or travel date."
           : "Select the connecting train.",
       );
       return;
@@ -463,7 +467,7 @@ export default function PlannerPage() {
                   className="mt-4 flex items-start gap-2 rounded-xl border border-[#f0d69b] bg-amber-mist/70 px-3 py-2.5 text-[11px] leading-relaxed text-amber-ink"
                 >
                   <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  No connecting train departs after {first?.train_number} arrives at{" "}
+                  No onward train fits your transfer after {first?.train_number} arrives at{" "}
                   {formatTime(first?.arrival)}. Choose an earlier first train or another date.
                 </div>
               ) : null}
@@ -548,14 +552,22 @@ export default function PlannerPage() {
             {mode === "connection" && noFeasibleConnection ? (
               <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#f0d69b] bg-amber-mist/70 px-3 py-2.5 text-[11px] leading-relaxed text-amber-ink">
                 <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                This connection is not feasible: no onward train leaves after the first train
-                arrives.
+                Try another date or an earlier arrival to allow enough time to change trains.
               </div>
-            ) : mode === "connection" && transferMinutes !== null && transferMinutes < 15 ? (
-              <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#f0d69b] bg-amber-mist/70 px-3 py-2.5 text-[11px] leading-relaxed text-amber-ink">
-                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                Scheduled transfer is very tight. The risk engine will include the platform walk
-                and boarding cutoff, and may mark this connection high risk.
+            ) : mode === "connection" && second && transferMinutes !== null ? (
+              <div className="mt-4 rounded-xl bg-mist-100 p-3 text-sm text-ink-700" aria-live="polite">
+                {second.transfer?.required != null ? (
+                  <>
+                    <strong>Estimated margin · {formatSignedMinutes(transferMinutes - second.transfer.required)}</strong>
+                    <p className="mt-1">
+                      {second.transfer.walk} min walk · {second.transfer.boarding} min boarding · {second.transfer.safety} min safety
+                    </p>
+                    <p className="mt-1 text-xs">
+                      {second.transfer.source === "platform_matrix" ? "Platform estimate" : "Station estimate"} ·
+                      Based on scheduled times. Confirm platforms at the station.
+                    </p>
+                  </>
+                ) : "Transfer time unverified. Check the platform change before relying on this journey."}
               </div>
             ) : null}
 
@@ -662,7 +674,7 @@ function TrainOptions({
         const key = choiceKey(option);
         const active = selected === key;
         const impossible =
-          firstArrival !== undefined && new Date(option.departure) < new Date(firstArrival);
+          firstArrival !== undefined && isConnectionImpossible(option, { arrival: firstArrival });
         return (
           <button
             key={key}
@@ -710,7 +722,7 @@ function TrainOptions({
               ) : null}
               {impossible ? (
                 <span className="rounded-full bg-[#fdeaef] px-2 py-0.5 font-mono text-[9px] text-[#a11d3c]">
-                  before arrival
+                  insufficient transfer time
                 </span>
               ) : null}
               <span

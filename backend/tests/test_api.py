@@ -612,9 +612,7 @@ def test_demo_user_cannot_access_another_users_data(api, db):
 
         notifications = api.get("/api/v1/notifications", params={"limit": 200}).json()
         assert all(item["id"] != str(other_notification_id) for item in notifications["items"])
-        assert (
-            api.patch(f"/api/v1/notifications/{other_notification_id}/read").status_code == 404
-        )
+        assert api.patch(f"/api/v1/notifications/{other_notification_id}/read").status_code == 404
 
         refreshed = api.post("/api/v1/simulation/refresh")
         assert refreshed.status_code == 200
@@ -658,3 +656,22 @@ def test_cors_allows_only_configured_origins(api):
         },
     )
     assert "access-control-allow-origin" not in blocked.headers
+
+
+def test_connection_preview_includes_walk_boarding_and_passenger_buffer(api):
+    params = {"source": "MAS", "destination": "BZA", "date": date.today().isoformat()}
+    safety = api.get("/api/v1/settings").json()["safety_buffer_minutes"]
+    for platform, source in [("8", "platform_matrix"), (None, "station_default_unknown_platform")]:
+        response = api.get(
+            "/api/v1/trains/connections", params={**params, "incoming_platform": platform or ""}
+        )
+        assert response.status_code == 200
+        transfer = next(
+            item["transfer"]
+            for item in response.json()["items"]
+            if item["train_number"] == "FM2001"
+        )
+        assert transfer["source"] == source
+        assert transfer["safety"] == safety
+        assert transfer["walk"] > 0
+        assert transfer["required"] == transfer["walk"] + safety + 10

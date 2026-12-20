@@ -77,6 +77,19 @@ class UserRole(StrEnum):
     ADMIN = "admin"
 
 
+class ProfileType(StrEnum):
+    INDIVIDUAL = "individual"
+    FAMILY_WITH_CHILDREN = "family_with_children"
+    ELDERLY_COMPANION = "elderly_companion"
+    HEAVY_LUGGAGE = "heavy_luggage"
+    REDUCED_MOBILITY = "reduced_mobility"
+    WHEELCHAIR_ASSISTANCE = "wheelchair_assistance"
+    CUSTOM = "custom"
+
+
+PROFILE_TYPES: tuple[str, ...] = tuple(item.value for item in ProfileType)
+
+
 class MonitoringState(StrEnum):
     NOT_MONITORED = "not_monitored"
     ACTIVE = "active"

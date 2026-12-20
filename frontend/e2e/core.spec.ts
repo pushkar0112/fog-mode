@@ -35,6 +35,7 @@ test("dashboard, risk board and alternatives render live backend data", async ({
 test("planner creates a journey, simulates a delay and produces recovery data", async ({ page }) => {
   await page.goto("/planner");
   await page.getByRole("button", { name: /Load demo route/i }).click();
+  await expect(page.getByText(/Estimated margin/)).toBeVisible();
   const submit = page.getByRole("button", { name: /Create journey & analyze/i });
   await expect(submit).toBeEnabled();
   await submit.click();

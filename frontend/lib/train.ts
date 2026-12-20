@@ -60,8 +60,9 @@ export function hasKnownDelay(leg: JourneyLeg): boolean {
   );
 }
 
-export function isConnectionImpossible(option: TrainOption, first: TrainOption): boolean {
-  return new Date(option.departure).getTime() < new Date(first.arrival).getTime();
+export function isConnectionImpossible(option: TrainOption, first: Pick<TrainOption, "arrival">): boolean {
+  const gap = (Date.parse(option.departure) - Date.parse(first.arrival)) / 60000;
+  return !Number.isFinite(gap) || gap <= 0 || gap < (option.transfer?.required ?? 0);
 }
 
 export function journeyDelayLabel(journey: JourneySummary): string {

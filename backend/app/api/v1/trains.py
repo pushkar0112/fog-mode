@@ -7,8 +7,9 @@ from fastapi import APIRouter, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import DbSession
+from app.api.deps import CurrentUser, DbSession
 from app.api.serializers import train_summary
+from app.core.config import settings
 from app.core.errors import AppError
 from app.models import Station, Train
 from app.schemas.station import StationBrief, TrainOptionListOut
@@ -228,6 +229,38 @@ def available_trains(
     }
 
 
+@router.get("/trains/connections", response_model=TrainOptionListOut)
+def connection_options(
+    db: DbSession,
+    user: CurrentUser,
+    source: str = Query(min_length=2, max_length=10),
+    destination: str = Query(min_length=2, max_length=10),
+    travel_date: date = Query(alias="date"),
+    incoming_platform: str | None = Query(default=None, max_length=20),
+) -> dict:
+    """Preview the scheduled transfer using the monitoring provider and passenger buffer."""
+    result = available_trains(db, source, destination, travel_date)
+    service = TrainDataService(db)
+    for item in result["items"]:
+        transfer = service.get_transfer_estimate(
+            source.upper(), incoming_platform, item["from_platform"]
+        )
+        item["transfer"] = {
+            "walk": transfer.minutes,
+            "source": transfer.source,
+            "boarding": settings.risk_boarding_cutoff_minutes,
+            "safety": user.safety_buffer_minutes,
+            "required": (
+                transfer.minutes
+                + settings.risk_boarding_cutoff_minutes
+                + user.safety_buffer_minutes
+                if transfer.minutes is not None
+                else None
+            ),
+        }
+    return result
+
+
 @router.get("/providers/health", response_model=ProviderHealthOut)
 def provider_health(db: DbSession) -> dict:
     health = TrainDataService(db).provider_health()
@@ -311,17 +344,13 @@ def train_status(db: DbSession, train_id: str, service_date: date | None = None)
         "train": TrainSummaryOut.model_validate(train_summary(train)),
         "service_date": service_date,
         "status": status.status.value if status else "unknown",
-        "delay_minutes": (
-            status.delay_minutes if known_status and status is not None else None
-        ),
+        "delay_minutes": (status.delay_minutes if known_status and status is not None else None),
         "captured_at": status.captured_at if status else None,
         "data_source": (
             status.data_source
             if status
             else (
-                "simulated"
-                if data_service.provider.data_source == "simulated"
-                else "unavailable"
+                "simulated" if data_service.provider.data_source == "simulated" else "unavailable"
             )
         ),
         "is_live": is_live,

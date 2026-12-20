@@ -24,7 +24,29 @@ KNOWN_TRANSFER_SOURCES = {
     "station_default_known_platforms",
     "station_default_unknown_platform",
     "manual_estimate",
+    "profile_walking_estimate",
 }
+
+
+def delay_tolerances(
+    buffer_minutes: float | None,
+    thresholds: RiskThresholds,
+    *,
+    level: RiskLevel | None = None,
+) -> tuple[float, float]:
+    """Extra incoming delay the connection can absorb before it gets worse.
+
+    Arrival delay reduces the margin minute for minute (assuming the onward
+    departure does not change). Only connections with a usable margin can
+    tolerate extra delay; MISSED and UNKNOWN connections tolerate none.
+    """
+    if buffer_minutes is None or level in {RiskLevel.MISSED, RiskLevel.UNKNOWN}:
+        return 0.0, 0.0
+    before_negative = max(0.0, round(buffer_minutes, 1))
+    before_high_risk = max(
+        0.0, round(buffer_minutes - thresholds.high_risk_buffer_minutes, 1)
+    )
+    return before_negative, before_high_risk
 
 
 def thresholds_from_settings(settings: Settings | None = None) -> RiskThresholds:
@@ -158,6 +180,14 @@ def evaluate_connection(
             "required_transfer": "platform_transfer + safety_buffer",
             "usable_transfer": "available_transfer - boarding_cutoff",
             "connection_buffer": "usable_transfer - required_transfer",
+            "available_time": "connecting_departure - incoming_estimated_arrival",
+            "personalised_required_time": (
+                "walking_requirement + boarding_allowance + safety_buffer"
+            ),
+            "remaining_margin": "available_time - personalised_required_time",
+            "additional_delay_tolerance": (
+                "max(0, remaining_margin) - extra incoming delay before margin reaches zero"
+            ),
         },
         "thresholds": thresholds.as_dict(),
         "data": {
@@ -182,6 +212,8 @@ def evaluate_connection(
             "to_platform": context.to_platform,
         },
     }
+    if context.personalisation is not None:
+        base_breakdown["personalisation"] = context.personalisation
 
     def result(
         level: RiskLevel,
@@ -200,6 +232,20 @@ def evaluate_connection(
         breakdown = {**base_breakdown}
         if breakdown_extra:
             breakdown.update(breakdown_extra)
+        if "calculation" in breakdown and "remaining_margin_minutes" in breakdown["calculation"]:
+            breakdown["calculation"]["remaining_margin_minutes"] = round(buffer_minutes, 1)
+        tolerance, before_high_risk = delay_tolerances(buffer_minutes, thresholds, level=level)
+        if "calculation" in breakdown:
+            breakdown["calculation"]["additional_delay_tolerance_minutes"] = tolerance
+            breakdown["calculation"]["delay_tolerance_before_high_risk_minutes"] = before_high_risk
+        breakdown["delay_tolerance"] = {
+            "additional_delay_tolerance_minutes": tolerance,
+            "delay_tolerance_before_high_risk_minutes": before_high_risk,
+            "assumption": (
+                "The onward train departs as currently estimated; each extra minute of "
+                "incoming delay reduces the remaining margin by one minute."
+            ),
+        }
         breakdown["result"] = {
             "risk_level": level.value,
             "feasibility": feasibility.value,
@@ -293,7 +339,7 @@ def evaluate_connection(
                 f"Platform transfer time at {context.interchange_station_name} is unknown.",
                 "A missing transfer time is never treated as zero.",
             ],
-            action="Check the platform change on arrival and allow at least 15 minutes.",
+            action="Verify the transfer time with station staff before relying on this connection.",
             breakdown_extra={"blocking_reason": "missing_platform_transfer"},
             conf=Confidence.LOW,
             conf_score=min(confidence_score, 0.35),
@@ -304,7 +350,7 @@ def evaluate_connection(
             RiskLevel.UNKNOWN,
             feasibility=Feasibility.UNKNOWN,
             reasons=[
-                "No timestamp is available for the train status data.",
+                "A train update or its timestamp is missing for at least one leg.",
                 "Freshness cannot be verified, so the connection cannot be confirmed as safe.",
             ],
             action="Check official updates before relying on this connection.",
@@ -325,12 +371,22 @@ def evaluate_connection(
         "usable_transfer_minutes": round(usable, 1),
         "required_transfer_minutes": round(required, 1),
         "connection_buffer_minutes": round(buffer, 1),
+        "remaining_margin_minutes": round(buffer, 1),
+        "walking_requirement_minutes": round(context.platform_transfer_minutes, 1),
+        "boarding_allowance_minutes": round(float(context.boarding_cutoff_minutes), 1),
+        "safety_buffer_minutes": round(float(context.safety_buffer_minutes), 1),
+        "personalised_required_minutes": round(
+            context.platform_transfer_minutes
+            + float(context.boarding_cutoff_minutes)
+            + context.safety_buffer_minutes,
+            1,
+        ),
         "boarding_cutoff_deadline": datetime.fromtimestamp(
             cutoff_deadline, tz=connecting_departure.tzinfo
         ).isoformat(),
         "transfer_minutes": context.platform_transfer_minutes,
-        "safety_buffer_minutes": context.safety_buffer_minutes,
         "uncertainty_minutes": uncertainty,
+        "safety_buffer_requirement_minutes": context.safety_buffer_minutes,
     }
 
     # --- Staleness: a reliable conclusion is impossible. ---------------------
@@ -384,14 +440,17 @@ def evaluate_connection(
         )
 
     # --- Risk classification by remaining buffer. ---------------------------
+    personalised_required = required + context.boarding_cutoff_minutes
     common_reasons = [
         f"Estimated arrival {format_ist_time(estimated_arrival)} → "
         f"{context.connecting_train_number} departs "
         f"{format_ist_time(connecting_departure)} "
         f"({available:.0f} min available, {context.boarding_cutoff_minutes} min boarding cutoff).",
-        f"Transfer needs {context.platform_transfer_minutes:.0f} min + "
-        f"{context.safety_buffer_minutes:.0f} min safety buffer = {required:.0f} min required.",
-        f"Remaining connection buffer: {buffer:+.0f} min "
+        f"Transfer needs {context.platform_transfer_minutes:.0f} min walking + "
+        f"{context.boarding_cutoff_minutes} min boarding allowance + "
+        f"{context.safety_buffer_minutes:.0f} min safety buffer = "
+        f"{personalised_required:.0f} min personalised required time.",
+        f"Remaining margin: {buffer:+.0f} min "
         f"(caution below {thresholds.caution_buffer_minutes:.0f} min, "
         f"high risk below {thresholds.high_risk_buffer_minutes:.0f} min).",
     ]

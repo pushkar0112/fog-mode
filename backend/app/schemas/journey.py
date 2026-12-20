@@ -143,6 +143,7 @@ class JourneySummaryOut(BaseModel):
     worst_risk_score: int
     worst_risk_label: str
     simulated: bool = True
+    transfer_profile: dict | None = None
     legs: list[JourneyLegOut] = Field(default_factory=list)
 
 

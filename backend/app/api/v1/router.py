@@ -12,6 +12,7 @@ from app.api.v1 import (
     journeys,
     monitoring,
     notifications,
+    profiles,
     simulation,
     stations,
     trains,
@@ -25,6 +26,7 @@ api_router.include_router(admin.router)
 api_router.include_router(stations.router)
 api_router.include_router(trains.router)
 api_router.include_router(journeys.router)
+api_router.include_router(profiles.router)
 api_router.include_router(monitoring.router)
 api_router.include_router(internal.router)
 api_router.include_router(connections.router)

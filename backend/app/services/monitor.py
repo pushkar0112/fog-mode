@@ -127,6 +127,7 @@ def _jsonable_context(context) -> dict[str, Any]:  # type: ignore[no-untyped-def
         "first_train_cancelled": context.first_train_cancelled,
         "connecting_train_cancelled": context.connecting_train_cancelled,
         "evaluated_at": context.now.isoformat() if context.now else None,
+        "personalisation": context.personalisation,
     }
 
 
