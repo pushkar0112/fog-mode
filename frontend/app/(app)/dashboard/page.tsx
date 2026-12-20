@@ -62,6 +62,9 @@ export default function DashboardPage() {
   const nextJourney = data.next_departure
     ? data.active_journeys.find((journey) => journey.id === data.next_departure?.journey_id)
     : undefined;
+  const attentionJourney = data.active_journeys.find((journey) => journey.worst_risk === "missed")
+    ?? data.active_journeys.find((journey) => journey.worst_risk === "high_risk");
+  const heroJourney = attentionJourney ?? nextJourney;
   const nextLeg = nextJourney?.legs[0];
   const nextStatus = nextLeg ? legStatus(nextLeg) : null;
   const nextDelay = nextJourney ? journeyDelayLabel(nextJourney) : null;
@@ -101,7 +104,7 @@ export default function DashboardPage() {
 
       <DataSourceBanner isLive={data.provider.is_live} source={data.provider.data_source} />
 
-      {nextJourney && <DashboardJourney trip={nextJourney}/>}
+      {heroJourney && <DashboardJourney trip={heroJourney}/>}
       <div className="advanced-only grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile
           label="Highest risk"
