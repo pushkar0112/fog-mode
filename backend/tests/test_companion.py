@@ -417,3 +417,71 @@ def test_bedrock_provider_is_used_and_falls_back_honestly(api, monkeypatch):
         assert empty["fallback_reason"] == "empty_model_response"
     finally:
         api.delete(f"/api/v1/journeys/{journey_id}")
+
+
+def test_bedrock_converse_requires_successful_tool_and_completed_turn(api, monkeypatch):
+    import boto3
+
+    journey_id = _create_journey(api, days_ahead=DAY + 7)["id"]
+    monkeypatch.setattr(settings, "companion_provider", "bedrock")
+    requests = []
+    replies = []
+
+    class Client:
+        def converse(self, **kwargs):
+            requests.append(kwargs)
+            reason, blocks = replies.pop(0)
+            return {"stopReason": reason, "output": {"message": {"content": blocks}}}
+
+    monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: Client())
+    ask = "What is my connection risk?"
+    use = {"toolUse": {"name": "get_connection_risk", "toolUseId": "risk1", "input": {}}}
+    try:
+        replies.extend([("tool_use", [use]), ("end_turn", [{"text": "Risk at MAS"}])])
+        result = _ask(api, journey_id=journey_id, message=ask)
+        assert result["provider"] == "bedrock"
+        assert result["tool_calls"][0]["ok"]
+        tool_result = requests[1]["messages"][2]["content"][0]["toolResult"]
+        assert tool_result["toolUseId"] == "risk1"
+        assert tool_result["content"][0]["json"]["connections"]
+        replies.append(("end_turn", [{"text": "Ungrounded"}]))
+        fallback = _ask(api, journey_id=journey_id, message=ask)
+        assert fallback["fallback_active"] and "Ungrounded" not in fallback["reply"]
+        replies.extend([("tool_use", [use]), ("max_tokens", [{"text": "Incomplete"}])])
+        partial = _ask(api, journey_id=journey_id, message=ask)
+        assert partial["fallback_active"] and "Incomplete" not in partial["reply"]
+        assert not replies
+    finally:
+        api.delete(f"/api/v1/journeys/{journey_id}")
+
+
+def test_bedrock_error_discards_pending_actions(api, monkeypatch):
+    monkeypatch.setattr(settings, "companion_provider", "bedrock")
+
+    def fail_after_action(tools, *_args):
+        tools.actions.append({"type": "replan", "label": "Abandoned action"})
+        raise RuntimeError("interrupted")
+
+    monkeypatch.setattr(bedrock_provider, "converse", fail_after_action)
+    result = _ask(api, journey_id=None, message="Hello")
+    assert result["fallback_active"]
+    assert result["actions"] == []
+
+
+def test_demo_session_requires_complete_temporary_credentials():
+    from app.bedrock_session import credentials
+
+    session = {
+        "AccessKeyId": "example",
+        "SecretAccessKey": "example",
+        "SessionToken": "temporary",
+        "Expiration": "2099-01-01T00:00:00Z",
+    }
+    assert "aws_session_token = temporary" in credentials(session)
+    for key, bad in [
+        ("SessionToken", ""),
+        ("Expiration", "2020-01-01T00:00:00Z"),
+        ("AccessKeyId", "bad\n[profile]"),
+    ]:
+        with pytest.raises(ValueError):
+            credentials({**session, key: bad})

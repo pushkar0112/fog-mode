@@ -16,7 +16,6 @@ import {
   Menu,
   Plane,
   Plus,
-  Radio,
   RefreshCw,
   Route,
   Settings,
@@ -29,7 +28,6 @@ import { api } from "@/services/api";
 import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/format";
-import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
 
 const NAV = [
@@ -301,54 +299,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="mt-auto space-y-3 pt-6">
-          <div
-            className={cn(
-              "rounded-2xl border px-3.5 py-3",
-              provider?.is_live
-                ? "border-signal-200 bg-signal-50"
-                : "border-[#ead9a8] bg-[#fdf7e7]",
-            )}
-          >
-            <div className="flex items-center gap-1.5">
-              {provider?.is_live ? (
-                <Radio className="h-3.5 w-3.5 text-signal-600" />
-              ) : (
-                <FlaskConical className="h-3.5 w-3.5 text-[#8a5a00]" />
-              )}
-              <p
-                className={cn(
-                  "text-[11px] font-semibold",
-                  provider?.is_live ? "text-signal-700" : "text-[#8a5a00]",
-                )}
-              >
-                {provider?.is_live ? "Live provider data" : "Demonstration data"}
-              </p>
-            </div>
-            <p
-              className={cn(
-                "mt-1 break-words text-[10px] leading-relaxed",
-                provider?.is_live ? "text-signal-700/75" : "text-[#8a5a00]/75",
-              )}
-            >
-              {provider?.name ?? "Mock provider"} ·{" "}
-              {provider?.is_live ? "live, confirm before travel" : "simulated, not live rail data"}
-            </p>
-            <div
-              className={cn(
-                "mt-2 flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.1em]",
-                provider?.is_live ? "text-signal-700/70" : "text-[#8a5a00]/70",
-              )}
-            >
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  provider?.is_live ? "bg-signal-500" : "bg-[#c58a12]",
-                )}
-              />
-              {provider?.status ?? "connecting"}
-            </div>
+          <div className="flex items-center gap-2 px-2 text-xs text-ink-500">
+            <span className={cn("h-2 w-2 rounded-full",
+              ["healthy", "ok"].includes(provider?.status ?? "") ? "bg-signal-500" : "bg-amber-500")} />
+            {provider ? (provider.is_live ? "Live data" : "Simulation") : "Connecting"}
+            {provider && <span className="ml-auto">{provider.status}</span>}
           </div>
-
           <div className="flex items-center gap-2.5 rounded-2xl px-2 py-1">
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink-900 text-[10px] font-semibold text-white">
               DP
@@ -399,9 +355,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="flex items-center gap-2">
             <DisplayControls/>
-            <Badge tone={provider?.is_live ? "signal" : "amber"} className="hidden xl:inline-flex">
-              {provider?.is_live ? "Live provider" : "Simulated data"}
-            </Badge>
             <button
               type="button"
               onClick={refreshAll}

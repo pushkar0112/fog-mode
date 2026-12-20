@@ -558,12 +558,15 @@ function RescueAlternativeCard({
             {alternative.boarding_allowance_minutes ?? "—"} + safety{" "}
             {alternative.safety_buffer_minutes ?? "—"} min
           </p>
-          <p className="mt-1 text-[11px] leading-relaxed text-ink-500">{alternative.reason}</p>
+          <details className="mt-1 text-xs text-ink-600">
+            <summary className="cursor-pointer py-1 font-semibold">Why this train?</summary>
+            <p className="leading-relaxed">{alternative.reason}</p>
+          </details>
         </div>
 
         <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3">
           <p className="text-[10px] leading-relaxed text-ink-400">
-            Choosing changes your Fog Mode plan only. It does not reserve or book a ticket.
+            Plan change only. No ticket is booked.
           </p>
           <Button
             variant={selected ? "ghost" : "primary"}
