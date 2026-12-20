@@ -307,6 +307,7 @@ body {
   color: #08223c;
 }
 :root:not([data-theme="light"]) main :is(a, button).bg-ink-900:hover {
+  color: #08223c;
   background: #c3eaff;
 }
 .display-controls {

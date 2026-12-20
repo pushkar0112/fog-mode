@@ -168,7 +168,7 @@ def converse(
             )
         }
     ]
-    final_text = ""
+    grounded = False
     for _ in range(4):
         response = client.converse(
             modelId=settings.bedrock_model_id,
@@ -181,15 +181,16 @@ def converse(
         content = output.get("content", []) or []
         messages.append({"role": "assistant", "content": content})
         texts = [block["text"] for block in content if isinstance(block, dict) and "text" in block]
-        if texts:
-            final_text = "\n".join(texts).strip()
         tool_uses = [
             block["toolUse"]
             for block in content
             if isinstance(block, dict) and "toolUse" in block
         ]
         if not tool_uses:
-            break
+            # Never publish ungrounded prose or a partial tool-planning turn.
+            if grounded and response.get("stopReason") == "end_turn":
+                return "\n".join(texts).strip()
+            return ""
         results: list[dict[str, Any]] = []
         for tool_use in tool_uses:
             name = str(tool_use.get("name", ""))
@@ -197,6 +198,7 @@ def converse(
             if not isinstance(arguments, dict):
                 arguments = {}
             result = tools.run(name, arguments)
+            grounded = grounded or "error" not in result
             results.append(
                 {
                     "toolResult": {
@@ -207,4 +209,4 @@ def converse(
                 }
             )
         messages.append({"role": "user", "content": results})
-    return final_text
+    return ""

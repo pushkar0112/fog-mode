@@ -13,7 +13,6 @@ import {
   FlaskConical,
   GitBranch,
   Plus,
-  RefreshCw,
   Route,
   ShieldCheck,
   TrainFront,
@@ -33,7 +32,7 @@ import { JourneyCard } from "@/components/journeys/journey-card";
 import { NotificationSummary } from "@/components/notifications/notification-row";
 import { StatTile } from "@/components/ui/stat";
 import { Card, CardHeader, EmptyState, SectionHeading } from "@/components/ui/card";
-import { Button, buttonClass } from "@/components/ui/button";
+import { buttonClass } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { FreshnessFrom } from "@/components/ui/relative-time";
@@ -93,14 +92,9 @@ export default function DashboardPage() {
         title={`${greeting}, ${firstName}.`}
         description="Check your next transfer and see which journeys need attention."
         action={
-          <>
-            <Link href="/planner" className={buttonClass("secondary", "sm")}>
-              <Compass className="h-3.5 w-3.5" /> Plan a journey
-            </Link>
-            <Button size="sm" variant="primary" onClick={() => mutate()} icon={<RefreshCw className="h-3.5 w-3.5" />}>
-              Recheck
-            </Button>
-          </>
+          <Link href="/planner" className={buttonClass("secondary", "sm") + " lg:hidden"}>
+            <Compass className="h-3.5 w-3.5" /> Plan a journey
+          </Link>
         }
       />
 

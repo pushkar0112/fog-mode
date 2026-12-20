@@ -479,6 +479,9 @@ def handle_message(
             fallback_reason = "bedrock_unavailable"
 
     if reply is None:
+        # A failed model turn must not leave a proposal attached to a local answer.
+        if fallback_reason:
+            tools = CompanionTools(db, user, journey, language)
         intent, reply = _deterministic(tools, message, language)
 
     detail = tools.detail()

@@ -489,11 +489,23 @@ function InteriorCutaway({
           />
         </mesh>
       ))}
-      {/* Roof and end walls */}
-      <mesh position={[0, height + 0.04, 0]}>
-        <boxGeometry args={[dims.length, 0.08, dims.width]} />
-        <meshStandardMaterial color="#0e1a2c" roughness={0.85} />
-      </mesh>
+      {/* Leave the roof open so the aisle and highlighted berth stay visible. */}
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[0, height, side * (halfWidth - 0.09)]}>
+          <boxGeometry args={[dims.length, 0.06, 0.09]} />
+          <meshStandardMaterial color="#fff0cc" emissive="#ffd69a" emissiveIntensity={0.7} />
+        </mesh>
+      ))}
+      {Array.from({ length: 9 }, (_, i) => (i - 4) * 1.5).map((x) => (
+        <group key={x} position={[x, 0, 0]}>
+          {[-1, 1].map((side) => (
+            <mesh key={side} position={[0, 1.17, side * 0.97]}>
+              <cylinderGeometry args={[0.024, 0.024, 2.34, 8]} />
+              <meshStandardMaterial color="#aac9dc" metalness={0.45} roughness={0.33} />
+            </mesh>
+          ))}
+        </group>
+      ))}
       {[-halfLength, halfLength].map((x) => (
         <mesh key={x} position={[x, height / 2, 0]}>
           <boxGeometry args={[0.09, height, dims.width]} />
@@ -533,6 +545,10 @@ function InteriorCutaway({
             ref={isBooked ? highlight : undefined}
             position={[berth.position.x, berth.position.y, berth.position.z]}
           >
+            <mesh position={[-0.43, 0.084, 0]}>
+              <boxGeometry args={[0.23, 0.08, width * 0.78]} />
+              <meshStandardMaterial color={isBooked ? "#fff0bd" : "#dbeafe"} />
+            </mesh>
             <boxGeometry args={[1.16, 0.085, width]} />
             <meshStandardMaterial
               color={isBooked ? "#f6b24a" : LEVEL_COLORS[berth.level]}
@@ -574,8 +590,8 @@ function InteriorCutaway({
         />
       )}
       <LabelSprite
-        text="ILLUSTRATIVE CUTAWAY · NOT REAL COACH GEOMETRY"
-        position={[0, height + 0.4, 0]}
+        text={bookedBerth ? `BAY ${bookedBerth.bay} · FOLLOW THE AISLE` : "ILLUSTRATIVE CUTAWAY"}
+        position={[bookedBerth?.position.x ?? 0, height + 0.52, -0.75]}
         accent="#6f89ad"
         scale={[5.2, 0.8, 1]}
       />
@@ -602,12 +618,12 @@ function CameraRig({
   const desiredPosition = useMemo(() => {
     if (mode === "interior") {
       const x = bookedBerth?.position.x ?? 0;
-      return new THREE.Vector3(x - 5.8, 6.2, 10.6);
+      return new THREE.Vector3(x * 0.8 - 2.6, 5.4, Math.max(7.5, 10 / aspect));
     }
     if (focusSignal > 0) {
       return new THREE.Vector3(bookedX - 4.4, 3.6, 6.4);
     }
-    return new THREE.Vector3(4, 10.5, Math.max(29, 49 / aspect));
+    return new THREE.Vector3(4, 10.5, Math.max(24, 51 / aspect));
   }, [mode, focusSignal, bookedX, bookedBerth, aspect]);
   const desiredTarget = useMemo(() => {
     if (mode === "interior") {
@@ -679,7 +695,7 @@ export function BoardingScene({
     <Canvas
       data-testid="boarding-canvas"
       dpr={[1, 1.75]}
-      camera={{ position: [18, 12, 29], fov: 46, near: 0.1, far: 180 }}
+      camera={{ position: [4, 10.5, 50], fov: 46, near: 0.1, far: 180 }}
       gl={{ antialias: true, powerPreference: "high-performance" }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;

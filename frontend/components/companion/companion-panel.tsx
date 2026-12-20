@@ -189,7 +189,13 @@ export function CompanionPanel({
   }
 
   const prompts = meta?.quick_prompts[language] ?? meta?.quick_prompts.en ?? [];
-  const providerIsGenerative = meta?.generative_available ?? false;
+  const latestReply = messages.findLast((entry) => entry.reply)?.reply;
+  const providerIsGenerative = latestReply?.is_generative ?? false;
+  const providerLabel = latestReply?.fallback_active
+    ? "Bedrock unavailable · local answer"
+    : latestReply?.provider_label ?? (meta?.generative_available
+      ? "Bedrock configured · awaiting reply"
+      : meta?.provider_label ?? "Checking provider…");
 
   return (
     <>
@@ -252,7 +258,7 @@ export function CompanionPanel({
               ) : (
                 <ShieldAlert className="h-3 w-3" />
               )}
-              {meta ? meta.provider_label : "Checking provider…"}
+              {providerLabel}
             </span>
             <div className="flex items-center gap-1" role="group" aria-label="Reply language">
               {(meta?.languages ?? [
@@ -332,6 +338,18 @@ export function CompanionPanel({
                         {message.reply.provider_label}
                         {message.reply.fallback_active ? " · fallback" : ""}
                       </p>
+                      {message.reply.tool_calls.length > 0 && (
+                        <details className="text-xs text-ink-600">
+                          <summary className="cursor-pointer py-1 font-semibold">What I checked</summary>
+                          <ul className="space-y-1">
+                            {message.reply.tool_calls.map((call, index) => (
+                              <li key={index}>
+                                {call.name.replaceAll("_", " ")} · {call.ok ? call.summary : "Unavailable"}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
                       <button type="button" className="underline" onClick={()=>readReply(message.content, message.reply?.language??language)}>Read aloud</button>
                       {speechStatus && <p role="status">{speechStatus}</p>}
                       {message.reply.actions.length ? (

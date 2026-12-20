@@ -46,6 +46,16 @@ export function DataSourceBanner({
   const isUnavailableLive = source === "railradar";
   const isMixed = source === "mixed";
 
+  if (!isMixed && !isUnavailableLive && !note) {
+    return (
+      <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-amber-500/25 bg-amber-mist px-3 py-2 text-xs text-amber-ink", className)}>
+        <FlaskConical aria-hidden className="h-4 w-4" />
+        <strong>Simulated demonstration data</strong>
+        {!compact && <span>Use official railway updates for real trips.</span>}
+      </div>
+    );
+  }
+
   return (
     <div
       className={cn(
