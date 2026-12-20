@@ -519,3 +519,42 @@ main button:enabled {
   .travel-grid ol:has(li:nth-child(4)) li {display:flex;align-items:center;gap:10px}
   .travel-grid ol:has(li:nth-child(4)) time{margin-left:auto}
 }
+
+/* Signature edition surfaces and interaction tokens */
+:root {
+  --space-unit: 8px;
+  --radius-panel: 20px;
+  --elevation-panel: 0 8px 24px rgb(11 20 36 / 0.08);
+  --motion-fast: 160ms;
+  --motion-ease: cubic-bezier(.2, .8, .2, 1);
+  --signature-cyan: #38D9E6;
+}
+:root:not([data-theme="light"]) {
+  --background: #0B1424;
+  --surface: #152338;
+  --foreground: #F1F5F9;
+  --line: #304158;
+  --color-mist-50: #0B1424;
+  --color-mist-100: #152338;
+  --color-mist-200: #22334b;
+  --color-signal-500: #38D9E6;
+  --color-signal-600: #38D9E6;
+  --color-signal-700: #74e6ed;
+  --color-ink-400: #94A3B8;
+}
+.travel-strip {
+  background: #152338;
+  border-color: #304158;
+  box-shadow: var(--elevation-panel);
+}
+main :is(button, a) {
+  transition: color var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    transform var(--motion-fast) var(--motion-ease);
+}
+main button:active:not(:disabled) { transform: scale(.98); }
+@media (prefers-reduced-motion: reduce) {
+  main :is(button, a) { transition: none; }
+  main button:active:not(:disabled) { transform: none; }
+}

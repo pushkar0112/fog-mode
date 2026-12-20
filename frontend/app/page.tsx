@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandMark } from "@/components/layout/brand-mark";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -67,18 +68,13 @@ export default function LandingPage() {
 
       <header className="relative z-20 mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
         <Link href="/" className="flex shrink-0 items-center gap-2.5">
-          <span className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-[11px] bg-ink-900">
-            <span className="absolute inset-x-0 top-2.5 h-[1.5px] rounded-full bg-signal-300/80" />
-            <span className="absolute inset-x-1 top-[17px] h-[1.5px] rounded-full bg-signal-300/50" />
-            <span className="absolute inset-x-2 top-[22px] h-[1.5px] rounded-full bg-signal-300/25" />
-            <span className="absolute bottom-1.5 right-1.5 h-1 w-1 rounded-full bg-signal-400" />
-          </span>
+          <BrandMark />
           <div>
             <p className="text-[16px] font-semibold leading-none tracking-[-0.04em] text-ink-900">
               Fog Mode
             </p>
             <p className="mt-1 hidden font-mono text-[9px] uppercase tracking-[0.18em] text-ink-400 sm:block">
-              connection intelligence
+              Travel beyond uncertainty.
             </p>
           </div>
         </Link>

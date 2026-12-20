@@ -54,10 +54,16 @@ export function TravelStrip({
       <div className="travel-top">
         <span>
           <TrainFront size={16} />{" "}
-          {detail ? "Connection check" : "Next journey"} ·{" "}
+          {"Journey overview"} ·{" "}
           {formatDate(trip.travel_date)}
         </span>
         <strong data-risk={risk}>{label}</strong>
+      </div>
+      <div className="mt-4">
+        <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{trip.name}</h2>
+        <p className="mt-1 text-sm text-[#bdd5ef]">
+          {legs.map((leg) => `${leg.train.number} · ${leg.train.name}`).join(" / ")}
+        </p>
       </div>
       <div className="travel-grid">
         <ol aria-label="Scheduled train times in IST">
@@ -85,9 +91,7 @@ export function TravelStrip({
               </span>
             </>
           ) : null}
-          {detail ? (
-            <p>{prompt}</p>
-          ) : (
+          {(
             <Link href={"/journeys/" + trip.id}>
               {prompt} <ArrowUpRight size={17} />
             </Link>
