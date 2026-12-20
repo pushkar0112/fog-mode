@@ -460,7 +460,7 @@ function RescueAlternativeCard({
                 <TrainFront className="h-3 w-3 text-ink-300" />
                 {fromCode} → {toCode}
                 <span className="text-ink-300">·</span>
-                {formatDate(alternative.service_date)}
+                {formatDate(estimatedDeparture)}
                 <span className="text-ink-300">·</span>
                 Direct, no extra transfer
               </p>
@@ -518,7 +518,7 @@ function RescueAlternativeCard({
               {formatTime(estimatedArrival)}
             </p>
             <p className="mt-0.5 text-[10px] text-ink-400">
-              {formatDate(alternative.service_date)}
+              {formatDate(estimatedArrival)}
             </p>
           </div>
           <div className="rounded-xl border border-ink-900/[0.07] bg-mist-50 px-3 py-2.5">
@@ -655,9 +655,9 @@ function AppliedReplanCard({
               {replan.alternative_train.number} · {replan.alternative_train.name}
             </p>
             <p className="mt-0.5 font-mono text-[10px] text-white/60">
-              {replan.from_station.code} {formatTime(replan.scheduled_departure)} →{" "}
+              {formatDate(replan.scheduled_departure)} · {replan.from_station.code} {formatTime(replan.scheduled_departure)} →{" "}
               {replan.to_station.code} {formatTime(replan.scheduled_arrival)} ·{" "}
-              {formatDate(replan.service_date)}
+              {formatDate(replan.scheduled_arrival)}
             </p>
           </div>
         </div>

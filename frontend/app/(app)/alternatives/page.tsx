@@ -267,11 +267,11 @@ function AlternativeCard({ alternative }: { alternative: Alternative }) {
         </div>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[10px] text-ink-500">
           <TrainFront className="h-3 w-3 text-ink-300" />
-          {alternative.from_station.code} {formatTime(alternative.scheduled_departure)}
+          {formatDate(alternative.scheduled_departure)} · {alternative.from_station.code} {formatTime(alternative.scheduled_departure)}
           <span className="text-ink-300">→</span>
           {alternative.to_station.code} {formatTime(alternative.scheduled_arrival)}
           <span className="text-ink-300">·</span>
-          {formatDate(alternative.service_date)}
+          {formatDate(alternative.scheduled_arrival)}
         </p>
         {alternative.personalised_required_minutes != null ? (
           <p className="mt-1 font-mono text-[10px] text-ink-500">
