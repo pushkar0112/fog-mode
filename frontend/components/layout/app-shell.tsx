@@ -1,7 +1,9 @@
 "use client";
 
+import { BrandMark } from "./brand-mark";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { DisplayControls } from "./display-controls";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
@@ -47,6 +49,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const collapsed = useSyncExternalStore(subscribeSidebar, sidebarSnapshot, () => false);
+  function toggleSidebar() {
+    const next = !collapsed;
+    localStorage.setItem("fog-sidebar-collapsed", String(next));
+    window.dispatchEvent(new Event("fog-sidebar-change"));
+  }
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -157,7 +165,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile top bar */}
       <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-ink-900/[0.08] bg-mist-50/90 px-4 backdrop-blur-xl lg:hidden">
         <Link href="/dashboard" className="flex items-center gap-2.5">
-          <LogoMark />
+          <BrandMark />
           <span className="text-[15px] font-semibold tracking-[-0.03em]">Fog Mode</span>
         </Link>
         <div className="flex items-center gap-1"><DisplayControls/>
@@ -203,7 +211,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <LogoMark />
+                <BrandMark />
                 <span className="text-[15px] font-semibold tracking-[-0.03em]">Fog Mode</span>
               </div>
               <button
@@ -244,18 +252,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : null}
 
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] overflow-y-auto flex-col border-r border-ink-900/[0.08] bg-mist-50/80 px-4 py-6 backdrop-blur-xl lg:flex">
+      <aside className={cn("fixed inset-y-0 left-0 z-40 hidden overflow-y-auto flex-col border-r border-ink-900/[0.08] bg-mist-50 px-4 py-6 lg:flex", collapsed ? "w-[76px]" : "w-[264px]")}>
         <Link href="/dashboard" className="flex items-center gap-2.5 px-2">
-          <LogoMark />
-          <div>
+          <BrandMark />
+          <div className={collapsed ? "hidden" : ""}>
             <p className="text-[16px] font-semibold leading-none tracking-[-0.04em]">Fog Mode</p>
             <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.18em] text-ink-400">
-              connection intelligence
+              Travel beyond uncertainty.
             </p>
           </div>
         </Link>
 
-        <div className="mt-7 px-2">
+        <div className={collapsed ? "hidden" : "mt-7 px-2"}>
           <Link
             href="/planner"
             className="flex h-10 items-center justify-center gap-1.5 rounded-full bg-ink-900 text-[13px] font-semibold text-white transition-colors hover:bg-ink-800"
@@ -271,6 +279,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                title={collapsed ? item.label : undefined}
+                aria-label={item.label}
+                aria-current={active ? "page" : undefined}
                 className={cn(
                   "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all duration-200",
                   active
@@ -284,13 +295,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     active ? "text-signal-600" : "text-ink-300 group-hover:text-ink-500",
                   )}
                 />
-                {item.label}
-                {item.href === "/notifications" && unread > 0 ? (
+                {!collapsed && item.label}
+                {!collapsed && item.href === "/notifications" && unread > 0 ? (
                   <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-[#c82d52] px-1.5 font-mono text-[9px] font-semibold text-white">
                     {unread > 9 ? "9+" : unread}
                   </span>
                 ) : null}
-                {active ? (
+                {active && !collapsed ? (
                   <ChevronRight className="ml-auto h-3.5 w-3.5 text-ink-300" />
                 ) : null}
               </Link>
@@ -298,7 +309,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="mt-auto space-y-3 pt-6">
+        <div className={collapsed ? "hidden" : "mt-auto space-y-3 pt-6"}>
           <div className="flex items-center gap-2 px-2 text-xs text-ink-500">
             <span className={cn("h-2 w-2 rounded-full",
               ["healthy", "ok"].includes(provider?.status ?? "") ? "bg-signal-500" : "bg-amber-500")} />
@@ -339,7 +350,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      <div className="lg:pl-[264px]">
+      <div className={collapsed ? "lg:pl-[76px]" : "lg:pl-[264px]"}>
         <div className="sticky top-0 z-30 hidden h-14 items-center justify-between gap-4 border-b border-ink-900/[0.07] bg-mist-50/80 px-8 backdrop-blur-xl lg:flex">
           <div className="flex min-w-0 items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-400">
             <TrainFront className="h-3.5 w-3.5 text-ink-300" />
@@ -354,6 +365,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ) : null}
           </div>
           <div className="flex items-center gap-2">
+            <button type="button" onClick={toggleSidebar} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} className="rounded-lg p-2 text-ink-500 hover:bg-ink-900/5">
+              {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            </button>
             <DisplayControls/>
             <button
               type="button"
@@ -398,13 +412,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function LogoMark() {
-  return (
-    <span className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-[11px] bg-ink-900">
-      <span className="absolute inset-x-0 top-2.5 h-[1.5px] rounded-full bg-signal-300/80" />
-      <span className="absolute inset-x-1 top-[17px] h-[1.5px] rounded-full bg-signal-300/50" />
-      <span className="absolute inset-x-2 top-[22px] h-[1.5px] rounded-full bg-signal-300/25" />
-      <span className="absolute bottom-1.5 right-1.5 h-1 w-1 rounded-full bg-signal-400" />
-    </span>
-  );
+function sidebarSnapshot() {
+  return localStorage.getItem("fog-sidebar-collapsed") === "true";
+}
+function subscribeSidebar(callback: () => void) {
+  window.addEventListener("fog-sidebar-change", callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener("fog-sidebar-change", callback);
+    window.removeEventListener("storage", callback);
+  };
 }

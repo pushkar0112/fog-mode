@@ -1,5 +1,6 @@
 "use client";
 
+import type { JourneySummary } from "@/types/api";
 import { TravelStrip } from "@/components/journeys/travel-strip";
 import Link from "next/link";
 import useSWR from "swr";
@@ -100,7 +101,7 @@ export default function DashboardPage() {
 
       <DataSourceBanner isLive={data.provider.is_live} source={data.provider.data_source} />
 
-      {nextJourney && <TravelStrip trip={nextJourney}/>}
+      {nextJourney && <DashboardJourney trip={nextJourney}/>}
       <div className="advanced-only grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile
           label="Highest risk"
@@ -388,4 +389,9 @@ export default function DashboardPage() {
       </div>
     </div>
   );
+}
+
+function DashboardJourney({ trip }: { trip: JourneySummary }) {
+  const { data: detail } = useSWR(`/journeys/${trip.id}`, () => api.journey(trip.id));
+  return <TravelStrip trip={trip} detail={detail} />;
 }

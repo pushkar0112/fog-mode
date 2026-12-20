@@ -236,6 +236,18 @@ export default function DemoLabPage() {
         }
       />
 
+      <section className="rounded-2xl border border-ink-900/10 bg-white p-5">
+  <p className="font-mono text-xs uppercase tracking-widest text-ink-500">Guided demonstration</p>
+  <h2 className="mt-2 text-xl font-semibold">One delay. Two passengers. Different outcomes.</h2>
+  <p className="mt-2 text-sm text-ink-500">Compare the same simulated 45-minute delay using each passenger’s transfer requirements.</p>
+  <ol className="mt-4 grid gap-2 text-sm sm:grid-cols-3">
+    <li className="rounded-xl bg-mist-100 p-3">1. Compare margins</li>
+    <li className="rounded-xl bg-mist-100 p-3">2. Review risk and rescue</li>
+    <li className="rounded-xl bg-mist-100 p-3">3. Explore boarding and the companion</li>
+  </ol>
+  <Link href="/profiles" className="mt-4 inline-flex items-center gap-2 font-semibold text-signal-700">Open transfer comparison <ArrowRight size={16}/></Link>
+</section>
+
       <DataSourceBanner note={data.provider_note} />
 
       <div className="flex items-start gap-2 rounded-xl border border-ink-900/10 bg-mist-100/60 px-3.5 py-2.5">
