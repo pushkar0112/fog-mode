@@ -51,6 +51,8 @@ export function CompanionPanel({
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [actionState, setActionState] = useState<Record<string, "applied" | "cancelled">>({});
   const nextId = useRef(0);
+  const sending = useRef(false);
+  const failedPrompt = useRef<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
@@ -107,14 +109,16 @@ export function CompanionPanel({
     return nextId.current;
   }
 
-  async function send(text: string) {
+  async function send(text: string, retry = false) {
     const trimmed = text.trim();
-    if (!trimmed || busy) return;
-    const history = messages.slice(-6).map((message) => ({
+    if (!trimmed || sending.current) return;
+    sending.current = true;
+    failedPrompt.current = null;
+    const history = (retry ? messages.slice(0, -2) : messages).slice(-6).map((message) => ({
       role: message.role,
       content: message.content.slice(0, 800),
     }));
-    setMessages((current) => [...current, { id: id(), role: "user", content: trimmed }]);
+      setMessages((current) => [...(retry ? current.slice(0, -2) : current), { id: id(), role: "user", content: trimmed }]);
     setInput("");
     setBusy(true);
     try {
@@ -129,6 +133,7 @@ export function CompanionPanel({
         { id: id(), role: "assistant", content: reply.reply, reply },
       ]);
     } catch (caught) {
+      failedPrompt.current = trimmed;
       setMessages((current) => [
         ...current,
         {
@@ -139,6 +144,7 @@ export function CompanionPanel({
         },
       ]);
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -332,6 +338,13 @@ export function CompanionPanel({
                   )}
                 >
                   <p lang={message.reply?.language} className="whitespace-pre-wrap break-words">{message.content}</p>
+                  {message.error && message.id === messages.at(-1)?.id && failedPrompt.current && (
+                    <button type="button" className="font-semibold underline" onClick={() => {
+                      const prompt = failedPrompt.current;
+                      if (!prompt) return;
+                      send(prompt, true);
+                    }}>Retry question</button>
+                  )}
                   {message.reply ? (
                     <>
                       <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-ink-400">
