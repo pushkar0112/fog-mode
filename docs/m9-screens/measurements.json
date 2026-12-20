@@ -1,0 +1,308 @@
+[
+  {
+    "route": "/dashboard",
+    "width": 1920,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 2366,
+    "url": "http://localhost:3100/dashboard",
+    "overflow": false
+  },
+  {
+    "route": "/dashboard",
+    "width": 1920,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 1155,
+    "url": "http://localhost:3100/dashboard",
+    "overflow": false
+  },
+  {
+    "route": "/",
+    "width": 1366,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 1033,
+    "url": "http://localhost:3100/",
+    "overflow": false
+  },
+  {
+    "route": "/dashboard",
+    "width": 1366,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 881,
+    "url": "http://localhost:3100/dashboard",
+    "overflow": false
+  },
+  {
+    "route": "/planner",
+    "width": 1366,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 871,
+    "url": "http://localhost:3100/planner",
+    "overflow": false
+  },
+  {
+    "route": "/journeys",
+    "width": 1366,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 915,
+    "url": "http://localhost:3100/journeys",
+    "overflow": false
+  },
+  {
+    "route": "/risk",
+    "width": 1366,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 889,
+    "url": "http://localhost:3100/risk",
+    "overflow": false
+  },
+  {
+    "route": "/alternatives",
+    "width": 1366,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 953,
+    "url": "http://localhost:3100/alternatives",
+    "overflow": false
+  },
+  {
+    "route": "/notifications",
+    "width": 1366,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 872,
+    "url": "http://localhost:3100/notifications",
+    "overflow": false
+  },
+  {
+    "route": "/profiles",
+    "width": 1366,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 907,
+    "url": "http://localhost:3100/profiles",
+    "overflow": false
+  },
+  {
+    "route": "/flights",
+    "width": 1366,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 7112,
+    "url": "http://localhost:3100/flights",
+    "overflow": false
+  },
+  {
+    "route": "/demo",
+    "width": 1366,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 948,
+    "url": "http://localhost:3100/demo",
+    "overflow": false
+  },
+  {
+    "route": "/settings",
+    "width": 1366,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 870,
+    "url": "http://localhost:3100/settings",
+    "overflow": false
+  },
+  {
+    "route": "/login",
+    "width": 1366,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 723,
+    "url": "http://localhost:3100/login",
+    "overflow": false
+  },
+  {
+    "route": "/register",
+    "width": 1366,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 701,
+    "url": "http://localhost:3100/register",
+    "overflow": false
+  },
+  {
+    "route": "/",
+    "width": 1366,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 1018,
+    "url": "http://localhost:3100/",
+    "overflow": false
+  },
+  {
+    "route": "/dashboard",
+    "width": 1366,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 965,
+    "url": "http://localhost:3100/dashboard",
+    "overflow": false
+  },
+  {
+    "route": "/planner",
+    "width": 1366,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 815,
+    "url": "http://localhost:3100/planner",
+    "overflow": false
+  },
+  {
+    "route": "/journeys",
+    "width": 1366,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 904,
+    "url": "http://localhost:3100/journeys",
+    "overflow": false
+  },
+  {
+    "route": "/risk",
+    "width": 1366,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 848,
+    "url": "http://localhost:3100/risk",
+    "overflow": false
+  },
+  {
+    "route": "/alternatives",
+    "width": 1366,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 924,
+    "url": "http://localhost:3100/alternatives",
+    "overflow": false
+  },
+  {
+    "route": "/notifications",
+    "width": 1366,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 903,
+    "url": "http://localhost:3100/notifications",
+    "overflow": false
+  },
+  {
+    "route": "/profiles",
+    "width": 1366,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 933,
+    "url": "http://localhost:3100/profiles",
+    "overflow": false
+  },
+  {
+    "route": "/flights",
+    "width": 1366,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 6605,
+    "url": "http://localhost:3100/flights",
+    "overflow": false
+  },
+  {
+    "route": "/demo",
+    "width": 1366,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 978,
+    "url": "http://localhost:3100/demo",
+    "overflow": false
+  },
+  {
+    "route": "/settings",
+    "width": 1366,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 803,
+    "url": "http://localhost:3100/settings",
+    "overflow": false
+  },
+  {
+    "route": "/login",
+    "width": 1366,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 685,
+    "url": "http://localhost:3100/login",
+    "overflow": false
+  },
+  {
+    "route": "/register",
+    "width": 1366,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 693,
+    "url": "http://localhost:3100/register",
+    "overflow": false
+  },
+  {
+    "route": "/dashboard",
+    "width": 768,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 908,
+    "url": "http://localhost:3100/dashboard",
+    "overflow": false
+  },
+  {
+    "route": "/dashboard",
+    "width": 768,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 967,
+    "url": "http://localhost:3100/dashboard",
+    "overflow": false
+  },
+  {
+    "route": "/dashboard",
+    "width": 390,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 978,
+    "url": "http://localhost:3100/dashboard",
+    "overflow": false
+  },
+  {
+    "route": "/dashboard",
+    "width": 390,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 1005,
+    "url": "http://localhost:3100/dashboard",
+    "overflow": false
+  },
+  {
+    "route": "/dashboard",
+    "width": 360,
+    "theme": "dark",
+    "status": 200,
+    "elapsedMs": 1048,
+    "url": "http://localhost:3100/dashboard",
+    "overflow": false
+  },
+  {
+    "route": "/dashboard",
+    "width": 360,
+    "theme": "light",
+    "status": 200,
+    "elapsedMs": 1057,
+    "url": "http://localhost:3100/dashboard",
+    "overflow": false
+  }
+]
