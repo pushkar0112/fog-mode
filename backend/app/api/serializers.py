@@ -96,6 +96,11 @@ def leg_out(leg: JourneyLeg, runtime: LegRuntime | None) -> dict:
         "freshness_seconds": runtime.freshness_seconds if runtime else None,
         "is_stale": runtime.is_stale if runtime else True,
         "note": runtime.note if runtime else None,
+        "booking_class": leg.booking_class,
+        "booking_coach": leg.booking_coach,
+        "booking_seat": leg.booking_seat,
+        "booking_reference": leg.booking_reference,
+        "boarding_confirmed_at": leg.boarding_confirmed_at,
     }
 
 

@@ -122,6 +122,11 @@ class JourneyLegOut(BaseModel):
     freshness_seconds: float | None = None
     is_stale: bool = False
     note: str | None = None
+    booking_class: str | None = None
+    booking_coach: str | None = None
+    booking_seat: int | None = None
+    booking_reference: str | None = None
+    boarding_confirmed_at: datetime | None = None
 
 
 class JourneySummaryOut(BaseModel):

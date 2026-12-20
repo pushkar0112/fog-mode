@@ -290,6 +290,13 @@ class JourneyLeg(Base):
     scheduled_departure: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     scheduled_arrival: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     service_date: Mapped[date] = mapped_column(Date, nullable=False)
+    booking_class: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    booking_coach: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    booking_seat: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    booking_reference: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    boarding_confirmed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     journey: Mapped[Journey] = relationship(back_populates="legs")
     train: Mapped[Train] = relationship()
@@ -299,6 +306,13 @@ class JourneyLeg(Base):
     __table_args__ = (
         UniqueConstraint("journey_id", "sequence", name="uq_journey_legs_journey_sequence"),
         CheckConstraint("scheduled_arrival >= scheduled_departure", name="arrival_after_departure"),
+        CheckConstraint(
+            "booking_class IS NULL OR booking_class IN ('3A')", name="valid_booking_class"
+        ),
+        CheckConstraint(
+            "booking_seat IS NULL OR (booking_seat >= 1 AND booking_seat <= 64)",
+            name="valid_booking_seat_range",
+        ),
     )
 
 

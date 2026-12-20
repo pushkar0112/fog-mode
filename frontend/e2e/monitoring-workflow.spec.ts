@@ -1,11 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-const SCREENSHOT_DIR =
-  "/Users/pushkarbhuyar/.gemini/antigravity/brain/2a548003-2299-4004-ac93-6e622c644ce5/scratch";
-
 test("complete passenger monitoring lifecycle, risk transitions, and notifications", async ({
   page,
-}) => {
+}, testInfo) => {
   // 1. Journey creation in planner
   await page.goto("/planner");
   await page.getByRole("button", { name: /Load demo route/i }).click();
@@ -41,7 +38,7 @@ test("complete passenger monitoring lifecycle, risk transitions, and notificatio
   await expect(page.getByText(/75 min delay simulated/i)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("High risk").first()).toBeVisible();
   await expect(page.getByText("monitoring: disrupted")).toBeVisible();
-  await page.screenshot({ path: `${SCREENSHOT_DIR}/e2e-journey-disrupted.png`, fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("e2e-journey-disrupted.png"), fullPage: true });
 
   // Recover to Safe
   await page.getByRole("button", { name: "Reset to on time" }).click();
@@ -68,12 +65,12 @@ test("complete passenger monitoring lifecycle, risk transitions, and notificatio
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Notifications");
   await expect(page.getByText(/Connection risk improved/i).first()).toBeVisible();
   await expect(page.getByText(/High risk connection/i).first()).toBeVisible();
-  await page.screenshot({ path: `${SCREENSHOT_DIR}/e2e-notifications.png`, fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("e2e-notifications.png"), fullPage: true });
 
   // 6. Verify dashboard displays monitoring state badge & simulated banner
   await page.goto("/dashboard");
   await expect(page.getByText("Simulated demonstration data")).toBeVisible();
-  await page.screenshot({ path: `${SCREENSHOT_DIR}/e2e-dashboard.png`, fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("e2e-dashboard.png"), fullPage: true });
 
   // 7. Stop monitoring
   await page.goto(journeyUrl);

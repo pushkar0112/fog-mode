@@ -65,6 +65,11 @@ export interface JourneyLeg {
   freshness_seconds: number | null;
   is_stale: boolean;
   note: string | null;
+  booking_class?: string | null;
+  booking_coach?: string | null;
+  booking_seat?: number | null;
+  booking_reference?: string | null;
+  boarding_confirmed_at?: string | null;
 }
 
 export interface Alternative {
@@ -695,4 +700,101 @@ export interface TrainOptionList {
   items: TrainOption[];
   total: number;
   query: Record<string, string | null>;
+}
+
+export interface BoardingBerth {
+  number: number;
+  label: string;
+  kind: "bay" | "side";
+  bay: number;
+  side: string;
+  level: "lower" | "middle" | "upper";
+  short_code: string;
+  position: { x: number; y: number; z: number };
+}
+
+export interface BoardingLayout {
+  scheme: string;
+  name: string;
+  is_illustrative: boolean;
+  note: string;
+  bays: number;
+  berth_count: number;
+  coach_dimensions: { length: number; width: number; height: number };
+  door: { x: number; z: number; side: string };
+  berths: BoardingBerth[];
+}
+
+export interface FormationVehicle {
+  id: string;
+  kind: "locomotive" | "coach";
+  label: string;
+  travel_class: string | null;
+  model: string;
+  berth_count: number | null;
+  supported: boolean;
+}
+
+export interface TrainFormation {
+  train_number: string;
+  train_name: string;
+  is_illustrative: boolean;
+  note: string;
+  vehicles: FormationVehicle[];
+}
+
+export interface BoardingBooking {
+  travel_class: string;
+  travel_class_name: string;
+  coach: string;
+  berth_number: number;
+  berth: BoardingBerth;
+  booking_reference: string | null;
+  boarding_confirmed_at: string | null;
+  status: "selected" | "confirmed";
+}
+
+export interface SupportedClass {
+  code: string;
+  name: string;
+  layout: string;
+  berth_count: number;
+  coach_labels: string[];
+  description: string;
+}
+
+export interface BoardingLeg {
+  leg_id: string;
+  sequence: number;
+  train_number: string;
+  train_name: string;
+  from_station: { code: string; name: string };
+  to_station: { code: string; name: string };
+  service_date: string;
+  scheduled_departure: string;
+  platform_from: string | null;
+  status: "not_set" | "selected" | "confirmed";
+  booking: BoardingBooking | null;
+  formation: TrainFormation;
+  supported_classes: SupportedClass[];
+  supported_coaches: string[];
+  layout: BoardingLayout | null;
+  data_note: string;
+}
+
+export interface BoardingOverview {
+  journey_id: string;
+  journey_name: string;
+  travel_date: string;
+  status: string;
+  monitoring_state: string;
+  legs: BoardingLeg[];
+  supported_classes: SupportedClass[];
+  data_note: string;
+}
+
+export interface BoardingConfirmResult {
+  journey: JourneyDetail;
+  boarding: BoardingOverview;
+  notifications_created: number;
 }

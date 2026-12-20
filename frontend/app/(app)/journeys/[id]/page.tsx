@@ -374,6 +374,12 @@ export default function JourneyDetailPage() {
                 </Button>
               </>
             ) : null}
+            <Link
+              href={`/journeys/${journey.id}/boarding`}
+              className={buttonClass("secondary", "sm")}
+            >
+              <TrainFront className="h-3.5 w-3.5" /> Smart boarding
+            </Link>
             <Link href={`/journeys/${journey.id}/risk`} className={buttonClass("primary", "sm")}>
               <ShieldCheck className="h-3.5 w-3.5" /> Full risk view
             </Link>
