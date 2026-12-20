@@ -22,6 +22,16 @@ test("Rescue Mode activates on disruption and confirmed replan updates journey a
   await expect(rescue.getByText("Intelligent Rescue Mode")).toBeVisible();
   await expect(rescue.getByText(/Ticket availability is not checked/i).first()).toBeVisible();
 
+  const overnight = rescue.getByTestId("rescue-alternative-FM4001");
+  await expect(overnight).toContainText("00:10");
+  const trip = await (await request.get("/api/v1/journeys/" + journeyId)).json();
+  const nextDay = new Date(trip.travel_date + "T00:00:00Z");
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+  const arrivalLabel = new Intl.DateTimeFormat("en-GB", {
+    weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata",
+  }).format(nextDay);
+  await expect(overnight).toContainText(arrivalLabel);
+
   const firstAlternative = rescue.locator("li[data-testid^='rescue-alternative-']").first();
   await expect(firstAlternative).toBeVisible();
   const trainNumber = (
