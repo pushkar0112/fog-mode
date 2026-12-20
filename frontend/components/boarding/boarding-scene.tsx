@@ -598,6 +598,7 @@ function CameraRig({
 }) {
   const controls = useThree((state) => state.controls) as unknown as OrbitControlsLike | null;
   const camera = useThree((state) => state.camera);
+  const aspect = useThree((state) => state.size.width / Math.max(1,state.size.height));
   const desiredPosition = useMemo(() => {
     if (mode === "interior") {
       const x = bookedBerth?.position.x ?? 0;
@@ -606,8 +607,8 @@ function CameraRig({
     if (focusSignal > 0) {
       return new THREE.Vector3(bookedX - 4.4, 3.6, 6.4);
     }
-    return new THREE.Vector3(4, 10.5, 41);
-  }, [mode, focusSignal, bookedX, bookedBerth]);
+    return new THREE.Vector3(4, 10.5, Math.max(29, 49 / aspect));
+  }, [mode, focusSignal, bookedX, bookedBerth, aspect]);
   const desiredTarget = useMemo(() => {
     if (mode === "interior") {
       const x = bookedBerth?.position.x ?? 0;
@@ -686,7 +687,7 @@ export function BoardingScene({
       }}
     >
       <color attach="background" args={["#081326"]} />
-      <fog attach="fog" args={["#081326", 38, 92]} />
+      <fog attach="fog" args={["#081326", 52, 145]} />
       <ambientLight intensity={0.55} color="#bcd4ff" />
       <directionalLight position={[8, 14, 10]} intensity={1.5} color="#fff0d4" />
       <directionalLight position={[-10, 6, -8]} intensity={0.55} color="#7aa7ff" />
@@ -714,7 +715,7 @@ export function BoardingScene({
         enableDamping
         dampingFactor={0.08}
         minDistance={mode === "interior" ? 3 : 4}
-        maxDistance={mode === "interior" ? 22 : 60}
+        maxDistance={mode === "interior" ? 22 : 112}
         maxPolarAngle={Math.PI / 2.08}
         target={[0, 1.2, 0]}
       />

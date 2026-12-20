@@ -213,10 +213,10 @@ export function RescuePanel({
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] py-1 pl-2.5 pr-1 text-[10px] text-white/70">
+            <div className="flex min-w-0 max-w-full items-center gap-2">
+              <div className="flex min-w-0 items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] py-1 pl-2.5 pr-1 text-[10px] text-white/70">
                 <UserRound className="h-3 w-3 text-white/45" />
-                <span className="max-w-[220px] truncate">{profileLabel}</span>
+                <span className="max-w-[220px] min-w-0 wrap-anywhere">{profileLabel}</span>
                 <Link
                   href="/profiles"
                   className="rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-white/85 transition-colors hover:bg-white/20"
@@ -229,7 +229,7 @@ export function RescuePanel({
                 onClick={recheck}
                 disabled={Boolean(busy)}
                 aria-label="Recheck Rescue Mode"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-white/70 transition-colors hover:bg-white/15 hover:text-white disabled:opacity-40"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-white/70 transition-colors hover:bg-white/15 hover:text-white disabled:opacity-40"
               >
                 <RefreshCw className={cn("h-3.5 w-3.5", busy === "recheck" && "animate-spin")} />
               </button>
@@ -442,7 +442,7 @@ function RescueAlternativeCard({
                 "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-mono text-xs font-semibold",
                 feasible
                   ? "bg-signal-50 text-signal-700"
-                  : "bg-[#fdf3dc] text-[#8a5a00]",
+                  : "bg-amber-mist text-[#8a5a00]",
               )}
             >
               #{alternative.rank}
@@ -471,7 +471,7 @@ function RescueAlternativeCard({
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[9px] font-semibold uppercase tracking-[0.1em]",
                 basis === "fresh_running"
-                  ? "bg-[#e8f7f1] text-signal-700"
+                  ? "bg-signal-50 text-signal-700"
                   : "bg-[#eef2f8] text-[#3d5375]",
               )}
             >

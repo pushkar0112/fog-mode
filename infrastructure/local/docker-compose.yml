@@ -31,6 +31,7 @@ services:
       DATABASE_URL: ${DOCKER_DATABASE_URL:-postgresql+psycopg://fogmode:fogmode@postgres:5432/fogmode}
       CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
       TRAIN_DATA_PROVIDER: mock
+      COMPANION_PROVIDER: deterministic
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
@@ -49,7 +50,14 @@ services:
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 18
+      start_period: 15s
 
 volumes:
   fogmode_pgdata:

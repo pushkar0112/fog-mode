@@ -5,9 +5,11 @@ Revises: 9a4d3e2f1c0b
 Create Date: 2026-12-17 17:00:00.000000
 
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "b7c2e4f1a8d3"
@@ -33,7 +35,9 @@ def upgrade() -> None:
         sa.Column("last_request_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-        sa.CheckConstraint("month >= 1 AND month <= 12", name="ck_railradar_quota_months_valid_month"),
+        sa.CheckConstraint(
+            "month >= 1 AND month <= 12", name="ck_railradar_quota_months_valid_month"
+        ),
         sa.CheckConstraint(
             "requests_used >= 0", name="ck_railradar_quota_months_requests_used_non_negative"
         ),

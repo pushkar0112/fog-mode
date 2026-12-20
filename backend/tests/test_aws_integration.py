@@ -319,7 +319,8 @@ def test_internal_endpoint_requires_configured_secret(api, monkeypatch):
 def test_internal_endpoint_runs_existing_mock_monitoring_and_handles_replay(api, db, monkeypatch):
     monkeypatch.setattr(settings, "internal_hmac_secret", SECRET)
     monkeypatch.setattr(settings, "sns_outbox_enabled", False)
-    now = datetime(2026, 12, 19, 10, 0, tzinfo=UTC)
+    # The endpoint checks completion against the real clock. Keep this trip upcoming.
+    now = datetime.now(UTC)
     journey = _create_monitored_journey(db, now=now, name="AWS HMAC Monitoring Journey")
     event_id = "evt-valid-replay-001"
     body = json.dumps({"event_id": event_id}).encode()

@@ -1,5 +1,6 @@
 "use client";
 
+import { TravelStrip } from "@/components/journeys/travel-strip";
 import Link from "next/link";
 import useSWR from "swr";
 import {
@@ -88,9 +89,9 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       <SectionHeading
-        eyebrow="Operations desk"
+        eyebrow="Your travel day"
         title={`${greeting}, ${firstName}.`}
-        description="Every connection on your active journeys, scored against running status, transfer time and boarding cutoffs."
+        description="Check your next transfer and see which journeys need attention."
         action={
           <>
             <Link href="/planner" className={buttonClass("secondary", "sm")}>
@@ -105,9 +106,10 @@ export default function DashboardPage() {
 
       <DataSourceBanner isLive={data.provider.is_live} source={data.provider.data_source} />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {nextJourney && <TravelStrip trip={nextJourney}/>}
+      <div className="advanced-only grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile
-          label="Overall exposure"
+          label="Highest risk"
           value={<RiskBadge level={overall} size="lg" className="mt-1" />}
           hint={
             journeyRisks.length
@@ -153,7 +155,7 @@ export default function DashboardPage() {
       <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
         <div className="space-y-5">
           {data.next_departure ? (
-            <div className="relative overflow-hidden rounded-[1.5rem] bg-ink-950 p-6 text-white sm:p-7">
+            <div className="advanced-only relative overflow-hidden rounded-[1.5rem] bg-ink-950 p-6 text-white sm:p-7">
               <div className="fog-layer pointer-events-none absolute inset-0 opacity-10" />
               <div className="relative">
                 <div className="flex flex-wrap items-center justify-between gap-3">

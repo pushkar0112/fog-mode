@@ -39,6 +39,7 @@ import { FreshnessFrom } from "@/components/ui/relative-time";
 import { RiskBadge } from "@/components/risk/risk-badge";
 import { RiskMeter } from "@/components/risk/risk-meter";
 import { DataSourceBanner } from "@/components/risk/data-source";
+import { TravelStrip } from "@/components/journeys/travel-strip";
 import { ConnectionCard } from "@/components/risk/connection-card";
 import { LegTimeline } from "@/components/journeys/leg-timeline";
 import { JourneyProfileCard } from "@/components/personalisation/journey-profile-card";
@@ -103,8 +104,8 @@ export default function JourneyDetailPage() {
   }, [menuOpen]);
 
   async function revalidateAll() {
-    await mutate();
-    await globalMutate((key) => typeof key === "string", undefined, { revalidate: true });
+    // Clearing the journey cache unmounts the companion during confirmed replans.
+    await globalMutate((key) => typeof key === "string");
   }
 
   async function refresh() {
@@ -453,10 +454,12 @@ export default function JourneyDetailPage() {
         }
       />
 
+      <CompanionPanel journeyId={journey.id} onChanged={revalidateAll} />
+      <TravelStrip trip={journey} detail={journey}/>
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.55fr_1fr]">
         <div className="min-w-0 space-y-5">
           <RescuePanel journeyId={journey.id} journey={journey} onChanged={revalidateAll} />
-          <div className="overflow-hidden rounded-[1.5rem] border border-ink-900/[0.08] bg-white">
+          <div className="advanced-only overflow-hidden rounded-[1.5rem] border border-ink-900/[0.08] bg-white">
             <div className={cn("h-1 w-full", style.bar)} />
             <div className="p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
@@ -783,7 +786,7 @@ export default function JourneyDetailPage() {
           </div>
         </aside>
       </div>
-      <CompanionPanel journeyId={journey.id} onChanged={revalidateAll} />
+
     </div>
   );
 }

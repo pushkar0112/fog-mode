@@ -1,5 +1,12 @@
 # Fog Mode — Handover / Continuation Instructions
 
+## Winter Midnight release · M7 and M8
+
+[Final release checks](RELEASE.md) supersede the milestone records below. Source baseline is `cherry` at `f564640`. Display controls, journey summaries, companion access and fit-to-screen boarding scenes are included. Use [Windows setup](../WINDOWS.md) and the [recording plan](HACKATHON_DEMO_SCRIPT.md).
+
+## Earlier milestone history
+
+
 ## State at handover
 
 - Branch: `m3-rescue-mode` (baseline `main` at `d7c76e3`).

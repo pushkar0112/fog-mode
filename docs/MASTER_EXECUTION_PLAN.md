@@ -1,5 +1,12 @@
 # Fog Mode — Master Execution Plan
 
+## Winter Midnight release · M7 and M8
+
+[Final release checks](RELEASE.md) supersede the milestone records below. Source baseline is `cherry` at `f564640`. Display controls, journey summaries, companion access and fit-to-screen boarding scenes are included. Use [Windows setup](../WINDOWS.md) and the [recording plan](HACKATHON_DEMO_SCRIPT.md).
+
+## Earlier milestone history
+
+
 Source of truth for milestone progress. Only mark a milestone **Done** when it has execution
 evidence recorded in [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md).
 
@@ -25,8 +32,8 @@ evidence recorded in [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md).
 | M4 | Meaningful AWS integration | **Done (local/validated; cloud blocked)** | AWS CLI, SAM CLI and cfn-lint installed; SAM validate/lint/build and 19 AWS integration tests passed; setup guide added. No cloud deployment (no credentials, no chargeable provisioning). See [AWS_SETUP_GUIDE.md](AWS_SETUP_GUIDE.md) |
 | M5 | Premium 3D Smart Boarding Navigator | **Done** | Data-driven formation, procedural 3D train and AC 3 Tier cutaway, booked coach focus, accessible 2D plan, booking + explicit boarding confirmation updating journey state and suppressing obsolete alerts; verified and committed. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) |
 | M6 | Context-aware AI travel companion | **Done** | Provider abstraction (Bedrock when available) + deterministic fallback + 10 backend tools + structured UI actions + English/Hindi/Telugu; verified and committed. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) |
-| M7 | Premium UI/UX and accessibility | Partially addressed in M2 (new profile views follow existing design system, keyboard controls, no overflow on tested routes); full Winter Midnight redesign not started | |
-| M8 | Final packaging and submission | Partially addressed (M2 docs/evidence); full package pending | |
+| M7 | Winter Midnight and accessibility | Implemented | See RELEASE.md for tested devices and limits. |
+| M8 | Package and evidence | Local release | See RELEASE.md and the recording guide. |
 
 ## M2 delivery checklist
 

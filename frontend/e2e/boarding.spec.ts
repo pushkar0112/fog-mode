@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 
-const EVIDENCE_DIR = path.resolve(__dirname, "../../docs/evidence");
+const EVIDENCE_DIR = path.resolve(__dirname, "../test-results/boarding-evidence");
 
 async function createDemoJourney(page: import("@playwright/test").Page): Promise<string> {
   await page.goto("/planner");

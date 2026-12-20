@@ -1,4 +1,3 @@
-import path from "node:path";
 import { expect, test } from "@playwright/test";
 
 async function createDemoJourney(page: import("@playwright/test").Page): Promise<string> {
@@ -113,6 +112,8 @@ test("Fog Companion proposes a replan but only applies it after confirmation on 
     await confirmButton.click();
     await expect(panel2.getByText("Replan confirmed")).toBeVisible({ timeout: 20_000 });
 
+    await expect(page.getByText("Plan updated", {exact:true})).toBeVisible();
+    await expect(panel2.getByText("Replan confirmed")).toBeVisible();
     const after = await page.evaluate(async (id) => {
       const res = await fetch(`/api/v1/journeys/${id}`);
       return res.json();

@@ -1,5 +1,6 @@
 "use client";
 
+import { DisplayControls } from "./display-controls";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -161,7 +162,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <LogoMark />
           <span className="text-[15px] font-semibold tracking-[-0.03em]">Fog Mode</span>
         </Link>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1"><DisplayControls/>
           <Link
             href="/notifications"
             className="relative rounded-full p-2.5 text-ink-500 hover:bg-ink-900/5"
@@ -245,7 +246,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : null}
 
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] flex-col border-r border-ink-900/[0.08] bg-mist-50/80 px-4 py-6 backdrop-blur-xl lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] overflow-y-auto flex-col border-r border-ink-900/[0.08] bg-mist-50/80 px-4 py-6 backdrop-blur-xl lg:flex">
         <Link href="/dashboard" className="flex items-center gap-2.5 px-2">
           <LogoMark />
           <div>
@@ -397,6 +398,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ) : null}
           </div>
           <div className="flex items-center gap-2">
+            <DisplayControls/>
             <Badge tone={provider?.is_live ? "signal" : "amber"} className="hidden xl:inline-flex">
               {provider?.is_live ? "Live provider" : "Simulated data"}
             </Badge>

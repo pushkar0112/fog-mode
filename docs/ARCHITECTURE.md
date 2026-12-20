@@ -1,5 +1,32 @@
 # Architecture
 
+## Release data flow
+
+```mermaid
+flowchart TD
+    UI[Next.js passenger interface] --> API[FastAPI]
+    API --> P[Transfer profile]
+    API --> T[Train observations]
+    P --> R[Risk calculation]
+    T --> R
+    R --> A[Rank alternatives]
+    A --> C[Passenger confirmation]
+    C --> D[(PostgreSQL)]
+    D --> B[Boarding and alert state]
+    API --> Q[Companion tools]
+    Q --> D
+    E[EventBridge] --> L[Lambda]
+    L --> M[Signed monitoring request]
+    M --> R
+    R --> O[Notification outbox]
+    O --> L
+    L --> S[SNS]
+    L --> F[Failure queue]
+```
+
+The local scheduler and AWS scheduling are alternative execution modes. Use one scheduler at a time. The companion proposes a replan through validated actions. The passenger must confirm it. The boarding view uses a simulated layout and has a 2D alternative.
+
+
 ## Overview
 
 Fog Mode is a monorepo with a Next.js client, a FastAPI service, PostgreSQL, and a local-only
