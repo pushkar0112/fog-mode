@@ -549,6 +549,21 @@ function InteriorCutaway({
               <boxGeometry args={[0.23, 0.08, width * 0.78]} />
               <meshStandardMaterial color={isBooked ? "#fff0bd" : "#dbeafe"} />
             </mesh>
+            {/* A low support rail at the aisle-facing edge of upper berths. */}
+            {berth.level !== "lower" && (
+              <group position={[0, 0, -Math.sign(berth.position.z) * width * 0.47]}>
+                <mesh position={[0.13, 0.17, 0]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[0.018, 0.018, 0.78, 8]} />
+                  <meshStandardMaterial color="#aac9dc" metalness={0.45} roughness={0.33} />
+                </mesh>
+                {[-0.24, 0.5].map((x) => (
+                  <mesh key={x} position={[x, 0.09, 0]}>
+                    <cylinderGeometry args={[0.016, 0.016, 0.16, 8]} />
+                    <meshStandardMaterial color="#aac9dc" metalness={0.45} roughness={0.33} />
+                  </mesh>
+                ))}
+              </group>
+            )}
             <boxGeometry args={[1.16, 0.085, width]} />
             <meshStandardMaterial
               color={isBooked ? "#f6b24a" : LEVEL_COLORS[berth.level]}
@@ -694,7 +709,7 @@ export function BoardingScene({
   return (
     <Canvas
       data-testid="boarding-canvas"
-      dpr={[1, 1.75]}
+      dpr={[1, 1.5]}
       camera={{ position: [4, 10.5, 50], fov: 46, near: 0.1, far: 180 }}
       gl={{ antialias: true, powerPreference: "high-performance" }}
       onCreated={({ gl }) => {
