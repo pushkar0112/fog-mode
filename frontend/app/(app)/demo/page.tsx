@@ -21,12 +21,12 @@ import type { DemoScenario } from "@/types/api";
 import { cn } from "@/lib/cn";
 import { riskStyle } from "@/lib/risk";
 import { formatTime } from "@/lib/format";
-import { SectionHeading, Card, CardHeader } from "@/components/ui/card";
+import { Card, CardHeader } from "@/components/ui/card";
 import { ErrorState, PageSkeleton } from "@/components/ui/skeleton";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
 import { RiskBadge } from "@/components/risk/risk-badge";
-import { DataSourceBanner } from "@/components/risk/data-source";
+import { DelayComparison } from "@/components/personalisation/delay-comparison";
 import { useToast } from "@/components/ui/toast";
 
 const SCENARIO_ORDER: Record<string, number> = { A: 0, B: 1, C: 2, D: 3 };
@@ -104,16 +104,18 @@ export default function DemoLabPage() {
   async function runAll() {
     setBusy("all");
     try {
+      if (ordered.length !== 4) throw new Error("Four demo journeys are required. Check the demo data.");
       for (const scenario of ordered) {
         await api.applyScenario(scenario.journey_id, scenario.scenario);
       }
       await revalidate();
       toast({
         title: "All scenarios applied",
-        message: "A safe, caution, high-risk and missed connection are now seeded.",
+        message: "Check each journey below to see how its risk changed.",
         tone: "success",
       });
     } catch (caught) {
+      await mutate().catch(() => undefined);
       toast({
         title: "Could not run all scenarios",
         message: caught instanceof Error ? caught.message : "Unknown error",
@@ -209,56 +211,17 @@ export default function DemoLabPage() {
 
   return (
     <div className="space-y-6">
-      <SectionHeading
-        eyebrow="Demo lab"
-        title="Break a connection. Watch the system respond."
-        description="Four seeded journeys cover the full risk spectrum. Scenario controls mutate simulated running status only; the risk, alternatives and notification engines then run for real."
-        action={
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={busy === "refresh"}
-              onClick={refreshAll}
-              icon={<RefreshCw className="h-3.5 w-3.5" />}
-            >
-              Refresh status
-            </Button>
-            <Button
-              size="sm"
-              loading={busy === "all"}
-              onClick={runAll}
-              icon={<Zap className="h-3.5 w-3.5" />}
-            >
-              Run all scenarios
-            </Button>
-          </>
-        }
-      />
-
-      <section className="rounded-2xl border border-ink-900/10 bg-white p-5">
-  <p className="font-mono text-xs uppercase tracking-widest text-ink-500">Guided demonstration</p>
-  <h2 className="mt-2 text-xl font-semibold">One delay. Two passengers. Different outcomes.</h2>
-  <p className="mt-2 text-sm text-ink-500">Compare the same simulated 45-minute delay using each passenger’s transfer requirements.</p>
-  <ol className="mt-4 grid gap-2 text-sm sm:grid-cols-3">
-    <li className="rounded-xl bg-mist-100 p-3">1. Compare margins</li>
-    <li className="rounded-xl bg-mist-100 p-3">2. Review risk and rescue</li>
-    <li className="rounded-xl bg-mist-100 p-3">3. Explore boarding and the companion</li>
-  </ol>
-  <Link href="/profiles" className="mt-4 inline-flex items-center gap-2 font-semibold text-signal-700">Open transfer comparison <ArrowRight size={16}/></Link>
-</section>
-
-      <DataSourceBanner note={data.provider_note} />
-
-      <div className="flex items-start gap-2 rounded-xl border border-ink-900/10 bg-mist-100/60 px-3.5 py-2.5">
-        <Clock3 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-400" />
-        <p className="text-[11px] leading-relaxed text-ink-500">
-          Simulated statuses age out after 15 minutes, so a card can move to
-          <span className="font-semibold text-ink-700"> Unverified</span> between demos. Use
-          <span className="font-semibold text-ink-700"> Run all scenarios</span> to re-inject fresh
-          data before showing the four-state walkthrough.
-        </p>
-      </div>
+      <DelayComparison />
+      <section aria-label="Journey scenarios" className="flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-md">
+          <h2 className="text-lg font-semibold">Try all four journeys</h2>
+          <p className="text-sm text-ink-500">Simulated updates expire after 15 minutes. Run all scenarios to refresh them.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" disabled={!!busy || !!customBusy} loading={busy === "refresh"} onClick={refreshAll} icon={<RefreshCw size={15}/>}>Refresh status</Button>
+          <Button size="sm" disabled={!!busy || !!customBusy || !ordered.length} loading={busy === "all"} onClick={runAll} icon={<Zap size={15}/>}>Run all scenarios</Button>
+        </div>
+      </section>
       {ordered.length === 0 ? (
         <div className="rounded-[1.35rem] border border-dashed border-ink-900/12 bg-white/60 p-8 text-center">
           <FlaskConical className="mx-auto h-6 w-6 text-ink-300" />
@@ -339,7 +302,7 @@ export default function DemoLabPage() {
                     variant={scenario.expected_risk === "safe" ? "primary" : "signal"}
                     loading={busy === `scenario-${scenario.scenario}`}
                     onClick={() => applyScenario(scenario)}
-                    disabled={Boolean(busy)}
+                    disabled={Boolean(busy || customBusy)}
                     icon={<Play className="h-3 w-3" />}
                   >
                     Apply scenario
@@ -349,16 +312,16 @@ export default function DemoLabPage() {
                     variant="secondary"
                     loading={busy === `reset-${scenario.scenario}`}
                     onClick={() => resetScenario(scenario)}
-                    disabled={Boolean(busy)}
+                    disabled={Boolean(busy || customBusy)}
                     icon={<RotateCcw className="h-3 w-3" />}
                   >
                     Reset
                   </Button>
                   <Link
                     href={`/journeys/${scenario.journey_id}`}
-                    className="ml-auto inline-flex items-center gap-1 text-[11px] font-semibold text-ink-400 hover:text-ink-900"
+                    className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-signal-700 hover:underline"
                   >
-                    Journey <ArrowRight className="h-3 w-3" />
+                    {["high_risk", "missed"].includes(scenario.current_risk) ? "View rescue options" : "Journey"} <ArrowRight className="h-3 w-3" />
                   </Link>
                 </div>
               </div>
@@ -403,7 +366,7 @@ export default function DemoLabPage() {
                 type="submit"
                 size="sm"
                 loading={customBusy === "delay"}
-                disabled={!activeJourneyId || Boolean(customBusy)}
+                disabled={!activeJourneyId || Boolean(customBusy || busy)}
                 icon={<Clock3 className="h-3.5 w-3.5" />}
               >
                 Inject {delay} min delay
@@ -413,7 +376,7 @@ export default function DemoLabPage() {
                 size="sm"
                 variant="secondary"
                 loading={customBusy === "stale"}
-                disabled={!activeJourneyId || Boolean(customBusy)}
+                disabled={!activeJourneyId || Boolean(customBusy || busy)}
                 onClick={injectStale}
                 icon={<TriangleAlert className="h-3.5 w-3.5" />}
               >

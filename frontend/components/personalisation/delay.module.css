@@ -1,0 +1,27 @@
+.story {
+  --accent: #45e1df;
+  --button-ink: #062330;
+  display:grid;
+  gap:clamp(18px,3vw,48px);
+  align-items:center;
+  padding-block:8px;
+}
+:global([data-theme="light"]) .story { --accent:#006c70; --button-ink:#fff; }
+.intro,.panel { display:grid; min-width:0; gap:14px; }
+.kicker { color:var(--accent); font:600 11px var(--font-mono),monospace; text-transform:uppercase; letter-spacing:.11em }
+.story h1 { font-size:clamp(25px,3vw,46px); font-weight:650; line-height:1.12; letter-spacing:-.042em }
+.story h1 span {color:var(--accent)}
+.panel { border:1px solid color-mix(in srgb,currentColor 13%,transparent); padding:clamp(14px,2vw,26px); border-radius:24px; background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 7%,transparent),transparent),color-mix(in srgb,currentColor 3%,transparent); min-height:265px; align-content:center }
+.switcher,.pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.switcher { grid-template-columns:repeat(4,minmax(0,1fr));padding:4px;border-radius:16px;background:color-mix(in srgb,currentColor 7%,transparent);max-width:420px }
+.switcher button {min-height:44px;font-size:clamp(11px,1vw,14px);font-weight:650;border-radius:12px;cursor:pointer}
+.switcher button[aria-pressed=true] {background:var(--accent);color:var(--button-ink)}
+.switcher button:hover {box-shadow:inset 0 0 0 1px var(--accent)}
+.pair {font-size:13px; padding-block:5px}
+.pair article+article {border-inline-start:1px solid color-mix(in srgb,currentColor 16%,transparent);padding-left:12%}
+.pair h2,.link {display:flex;align-items:center;gap:6px;font-weight:600}
+.pair strong {display:block;font-size:clamp(23px,2.5vw,40px);letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin-block:5px}
+.link {color:var(--accent);font-size:14px;min-height:44px;width:fit-content}
+.link:hover {text-decoration:underline}
+@media(min-width:1120px){.story{grid-template-columns: .95fr 1.05fr}}
+@media(max-width:480px){.intro,.panel{gap:9px}.story{padding:0}.pair{font-size:12px}.pair article+article{padding-left:8%}.link{font-size:13px}}
