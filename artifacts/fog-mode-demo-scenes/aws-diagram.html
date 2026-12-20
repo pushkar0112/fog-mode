@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>AWS Integration</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; background: #0b1220; color: #e6edf3; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .wrap { width: 1920px; height: 1080px; padding: 60px 80px; display: flex; flex-direction: column; }
+  h1 { font-size: 64px; font-weight: 700; color: #f8fafc; margin-bottom: 12px; }
+  .sub { font-size: 28px; color: #94a3b8; margin-bottom: 40px; }
+  .flow { display: flex; align-items: center; justify-content: center; gap: 24px; margin: 40px 0; }
+  .box { background: #111827; border: 2px solid #334155; border-radius: 18px; padding: 30px 36px; min-width: 260px; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  .box h2 { font-size: 30px; font-weight: 600; color: #f1f5f9; margin-bottom: 6px; }
+  .box p { font-size: 18px; color: #94a3b8; }
+  .aws { border-color: #ff9900; }
+  .aws h2 { color: #ff9900; }
+  .arrow { font-size: 44px; color: #64748b; font-weight: 700; }
+  .section { margin-top: 30px; }
+  .section-title { font-size: 26px; color: #cbd5e1; margin-bottom: 16px; font-weight: 600; }
+  .note { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 18px 24px; font-size: 22px; color: #fbbf24; margin-top: 40px; text-align: center; }
+  .chip { display: inline-block; background: #1e293b; border: 1px solid #334155; border-radius: 999px; padding: 8px 18px; font-size: 18px; color: #cbd5e1; margin: 6px; }
+  .dlq { margin-top: 20px; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>AWS Integration (Prepared, Not Deployed)</h1>
+    <div class="sub">Event-driven monitoring infrastructure defined in code</div>
+
+    <div class="flow">
+      <div class="box aws"><h2>Amazon EventBridge</h2><p>Scheduled rule</p></div>
+      <div class="arrow">→</div>
+      <div class="box aws"><h2>AWS Lambda</h2><p>Python invoker</p></div>
+      <div class="arrow">→</div>
+      <div class="box aws"><h2>Amazon SNS</h2><p>Alert topic</p></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Supporting components</div>
+      <div style="text-align:center;">
+        <span class="chip">Amazon SQS — dead-letter queue</span>
+        <span class="chip">Amazon CloudWatch — logs and metrics</span>
+        <span class="chip">AWS Secrets Manager — HMAC secret</span>
+        <span class="chip">AWS IAM — least-privilege role</span>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Backend boundary</div>
+      <div class="flow">
+        <div class="box"><h2>FastAPI Backend</h2><p>HMAC-protected endpoint</p></div>
+        <div class="arrow">→</div>
+        <div class="box"><h2>Outbox</h2><p>Durable delivery rows</p></div>
+      </div>
+    </div>
+
+    <div class="note">AWS infrastructure is prepared in code but has not been deployed. This demo uses deterministic mock train data. No live AWS calls are made.</div>
+  </div>
+</body>
+</html>
