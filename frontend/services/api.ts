@@ -5,6 +5,9 @@ import type {
   AnalyzeResponse,
   BoardingConfirmResult,
   BoardingOverview,
+  CompanionMessagePayload,
+  CompanionMeta,
+  CompanionReply,
   CompareConnectionsRequest,
   CompareConnectionsResponse,
   DashboardSummary,
@@ -100,6 +103,12 @@ export const api = {
       `/journeys/${journeyId}/legs/${legId}/boarding/confirm`,
       { method: "POST", body: JSON.stringify({ confirm }) },
     ),
+  companionMeta: () => request<CompanionMeta>("/companion/meta"),
+  companionMessage: (payload: CompanionMessagePayload) =>
+    request<CompanionReply>("/companion/messages", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   replan: (id: string, payload: { analysis_id: string; alternative_id: string; confirm: boolean }) =>
     request<ReplanResponse>(`/journeys/${id}/rescue/replan`, {
       method: "POST",

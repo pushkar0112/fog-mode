@@ -41,6 +41,16 @@ class Settings(BaseSettings):
     auth_allow_demo_fallback: bool = True
     auth_cookie_secure: bool = False
 
+    # AI travel companion (M6). Deterministic mode is the default. Amazon Bedrock
+    # remains disabled until privacy, IAM, region and cost controls are implemented.
+    companion_provider: str = "deterministic"
+    bedrock_region: str = "us-east-1"
+    bedrock_model_id: str = "amazon.nova-lite-v1:0"
+    companion_max_message_chars: int = 1200
+    companion_max_history_turns: int = 6
+    companion_bedrock_connect_timeout_seconds: float = 3.0
+    companion_bedrock_read_timeout_seconds: float = 20.0
+
     train_data_provider: str = "mock"
     train_data_api_key: str | None = None
     train_data_api_base_url: str | None = None

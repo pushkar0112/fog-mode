@@ -798,3 +798,64 @@ export interface BoardingConfirmResult {
   boarding: BoardingOverview;
   notifications_created: number;
 }
+
+// M6 — Contextual AI travel companion.
+export interface CompanionAction {
+  type: "open_boarding" | "highlight_coach" | "highlight_seat" | "replan";
+  label: string;
+  leg_id: string | null;
+  coach: string | null;
+  berth_number: number | null;
+  analysis_id: string | null;
+  alternative_id: string | null;
+  train_number: string | null;
+  requires_confirmation: boolean;
+}
+
+export interface CompanionToolCall {
+  name: string;
+  ok: boolean;
+  summary: string;
+}
+
+export interface CompanionReply {
+  provider: "bedrock" | "deterministic";
+  provider_label: string;
+  is_generative: boolean;
+  fallback_active: boolean;
+  fallback_reason: string | null;
+  language: string;
+  intent: string;
+  reply: string;
+  actions: CompanionAction[];
+  tool_calls: CompanionToolCall[];
+  data_as_of: string | null;
+  journey_id: string | null;
+  disclaimer: string;
+  suggestions: string[];
+}
+
+export interface CompanionLanguage {
+  code: string;
+  name: string;
+  native_name: string;
+}
+
+export interface CompanionMeta {
+  provider_configured: string;
+  generative_available: boolean;
+  provider_label: string;
+  languages: CompanionLanguage[];
+  quick_prompts: Record<string, string[]>;
+  voice_supported: boolean;
+  ticket_disclaimer: string;
+  limits: { max_message_chars: number; max_history_turns: number; rate_limit: string };
+  disclaimer: string;
+}
+
+export interface CompanionMessagePayload {
+  message: string;
+  journey_id?: string | null;
+  language?: string;
+  history?: { role: "user" | "assistant"; content: string }[];
+}

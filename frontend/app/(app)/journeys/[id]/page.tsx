@@ -43,6 +43,7 @@ import { ConnectionCard } from "@/components/risk/connection-card";
 import { LegTimeline } from "@/components/journeys/leg-timeline";
 import { JourneyProfileCard } from "@/components/personalisation/journey-profile-card";
 import { RescuePanel } from "@/components/rescue/rescue-panel";
+import { CompanionPanel } from "@/components/companion/companion-panel";
 
 export default function JourneyDetailPage() {
   const params = useParams<{ id: string }>();
@@ -103,7 +104,11 @@ export default function JourneyDetailPage() {
 
   async function revalidateAll() {
     await mutate();
-    await globalMutate((key) => typeof key === "string", undefined, { revalidate: true });
+    await globalMutate(
+      (key) => typeof key === "string" && key !== `/journeys/${id}`,
+      undefined,
+      { revalidate: true },
+    );
   }
 
   async function refresh() {
@@ -782,6 +787,7 @@ export default function JourneyDetailPage() {
           </div>
         </aside>
       </div>
+      <CompanionPanel journeyId={journey.id} onChanged={revalidateAll} />
     </div>
   );
 }
