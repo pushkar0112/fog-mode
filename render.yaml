@@ -34,10 +34,9 @@ services:
     healthCheckPath: /
     autoDeployTrigger: commit
     envVars:
+      # Free Render web services cannot receive private network traffic, so the
+      # web service calls the API through its public HTTPS URL.
       - key: BACKEND_INTERNAL_URL
-        fromService:
-          type: web
-          name: fogmode-api
-          property: hostport
+        value: https://fogmode-api-7qf1.onrender.com
       - key: NEXT_PUBLIC_API_BASE_URL
         value: /api/v1
