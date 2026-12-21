@@ -1,0 +1,33 @@
+Fog Mode — Hackathon Demo Narration Script (target 180 seconds)
+
+Scene 1 — Problem introduction (0:00-0:20)
+Imagine travelling home during winter. Your first train is delayed, and you have another train to catch. How do you know whether you will make your connection?
+
+Scene 2 — Introduce Fog Mode (0:20-0:40)
+Introducing Fog Mode, an intelligent railway connection-risk monitoring and passenger assistance platform.
+
+Scene 3 — Journey planning (0:40-1:10)
+Passengers enter their connecting journey. Fog Mode evaluates train schedules, transfer time, boarding requirements and safety buffers.
+
+Scene 4 — Delay and risk detection (1:10-1:45)
+When the first train is delayed, Fog Mode recalculates the available transfer window and communicates the connection risk. When information is incomplete, it avoids making unsupported safety claims.
+
+Scene 5 — Rescue Mode (1:45-2:15)
+If the original connection becomes infeasible, Rescue Mode helps passengers explore alternative journeys while keeping the passenger in control.
+
+Scene 6 — Technology stack and architecture (2:15-2:36)
+Fog Mode is built using Next.js and TypeScript for the frontend, FastAPI for backend services, and PostgreSQL for persistent storage. Its modular train-data provider, risk engine and notification architecture make the platform extensible and reliable.
+
+Scene 7 — AWS integration (2:36-2:54)
+We implemented an event-driven AWS integration using Amazon EventBridge, AWS Lambda, SNS and SQS, with CloudWatch for monitoring. The AWS infrastructure is prepared in code but has not yet been deployed. This demonstration uses deterministic mock train data.
+
+Scene 8 — Closing (2:54-3:00)
+Fog Mode helps passengers make better decisions and protect their connections during winter disruptions.
+
+Display: FOG MODE — "Don't just track your train. Protect your connection."
+
+Notes:
+- All railway data is simulated by the local mock provider.
+- AWS integration is prepared in code but not deployed; no live AWS calls are made.
+- No real SNS, RailRadar, or Bedrock calls are made.
+- Architecture and AWS diagrams are based on the verified repository implementation.

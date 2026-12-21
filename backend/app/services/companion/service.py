@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.constants import format_ist_time
 from app.core.errors import AppError, NotFoundError
 from app.models import Journey, User
 from app.schemas.companion import CompanionMessageRequest
@@ -165,7 +166,10 @@ def _clock(value: str | None) -> str:
     if not value:
         return "unknown"
     try:
-        return datetime.fromisoformat(value).strftime("%H:%M")
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return format_ist_time(parsed)
     except ValueError:
         return value
 

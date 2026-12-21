@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Fog Mode Architecture</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; background: #0b1220; color: #e6edf3; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .wrap { width: 1920px; height: 1080px; padding: 60px 80px; display: flex; flex-direction: column; }
+  h1 { font-size: 64px; font-weight: 700; color: #f8fafc; margin-bottom: 12px; }
+  .sub { font-size: 28px; color: #94a3b8; margin-bottom: 40px; }
+  .row { display: flex; align-items: center; justify-content: center; gap: 24px; margin: 20px 0; flex-wrap: wrap; }
+  .box { background: #111827; border: 2px solid #334155; border-radius: 18px; padding: 28px 34px; min-width: 260px; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  .box h2 { font-size: 30px; font-weight: 600; color: #f1f5f9; margin-bottom: 6px; }
+  .box p { font-size: 18px; color: #94a3b8; }
+  .accent { border-color: #38bdf8; }
+  .accent h2 { color: #38bdf8; }
+  .green { border-color: #34d399; }
+  .green h2 { color: #34d399; }
+  .amber { border-color: #fbbf24; }
+  .amber h2 { color: #fbbf24; }
+  .arrow { font-size: 44px; color: #64748b; font-weight: 700; }
+  .flow { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 30px 0; }
+  .section { margin-top: 40px; }
+  .section-title { font-size: 26px; color: #cbd5e1; margin-bottom: 16px; font-weight: 600; }
+  .small { font-size: 20px; color: #64748b; margin-top: 30px; }
+  .chip { display: inline-block; background: #1e293b; border: 1px solid #334155; border-radius: 999px; padding: 8px 18px; font-size: 18px; color: #cbd5e1; margin: 6px; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Fog Mode Architecture</h1>
+    <div class="sub">Modular railway connection-risk platform</div>
+
+    <div class="flow">
+      <div class="box accent"><h2>Passenger</h2><p>Browser</p></div>
+      <div class="arrow">→</div>
+      <div class="box accent"><h2>Next.js Frontend</h2><p>App Router, SWR</p></div>
+      <div class="arrow">→</div>
+      <div class="box green"><h2>FastAPI Backend</h2><p>API + services</p></div>
+      <div class="arrow">→</div>
+      <div class="box amber"><h2>PostgreSQL</h2><p>Persistent storage</p></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Backend service flow</div>
+      <div class="flow">
+        <div class="box"><h2>FastAPI Backend</h2><p>Orchestration</p></div>
+        <div class="arrow">→</div>
+        <div class="box"><h2>Train Data Provider</h2><p>Mock / RailRadar</p></div>
+        <div class="arrow">→</div>
+        <div class="box"><h2>Risk Engine</h2><p>Pure, deterministic</p></div>
+        <div class="arrow">→</div>
+        <div class="box"><h2>Notification System</h2><p>Dedup + outbox</p></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Technology stack</div>
+      <div>
+        <span class="chip">Next.js 16</span>
+        <span class="chip">TypeScript</span>
+        <span class="chip">React 19</span>
+        <span class="chip">FastAPI</span>
+        <span class="chip">Python 3.12</span>
+        <span class="chip">PostgreSQL 16</span>
+        <span class="chip">SQLAlchemy</span>
+        <span class="chip">Alembic</span>
+        <span class="chip">SWR</span>
+        <span class="chip">Tailwind CSS</span>
+      </div>
+    </div>
+
+    <div class="small">All components verified in the repository. No fabricated services.</div>
+  </div>
+</body>
+</html>

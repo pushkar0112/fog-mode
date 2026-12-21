@@ -20,7 +20,13 @@ from sqlalchemy.orm import Session
 
 from app.api.serializers import analysis_out, station_brief, train_summary
 from app.core.config import settings
-from app.core.constants import NotificationSeverity, NotificationType, RiskLevel, TrainStatus
+from app.core.constants import (
+    NotificationSeverity,
+    NotificationType,
+    RiskLevel,
+    TrainStatus,
+    format_ist_time,
+)
 from app.core.errors import AppError, ConflictError, NotFoundError
 from app.models import (
     AlternativeRecommendation,
@@ -466,7 +472,7 @@ def confirm_replan(
         message=(
             f"Rescue Mode moved your onward leg from {previous_onward['train_number']} to "
             f"{new_train.number} ({new_train.name}) departing {alternative.from_station.code} "
-            f"at {alternative.scheduled_departure.strftime('%H:%M')} IST. "
+            f"at {format_ist_time(alternative.scheduled_departure)} IST. "
             + (
                 "Old booking details were invalidated. "
                 if invalidated_booking.get("cleared_booking_fields")

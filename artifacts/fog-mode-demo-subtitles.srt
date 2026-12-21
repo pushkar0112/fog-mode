@@ -1,0 +1,31 @@
+1
+00:00:00,000 --> 00:00:20,000
+Imagine travelling home during winter. Your first train is delayed, and you have another train to catch. How do you know whether you will make your connection?
+
+2
+00:00:20,000 --> 00:00:40,000
+Introducing Fog Mode, an intelligent railway connection-risk monitoring and passenger assistance platform.
+
+3
+00:00:40,000 --> 00:01:10,000
+Passengers enter their connecting journey. Fog Mode evaluates train schedules, transfer time, boarding requirements and safety buffers.
+
+4
+00:01:10,000 --> 00:01:45,000
+When the first train is delayed, Fog Mode recalculates the available transfer window and communicates the connection risk. When information is incomplete, it avoids making unsupported safety claims.
+
+5
+00:01:45,000 --> 00:02:15,000
+If the original connection becomes infeasible, Rescue Mode helps passengers explore alternative journeys while keeping the passenger in control.
+
+6
+00:02:15,000 --> 00:02:36,000
+Fog Mode is built using Next.js and TypeScript for the frontend, FastAPI for backend services, and PostgreSQL for persistent storage. Its modular train-data provider, risk engine and notification architecture make the platform extensible and reliable.
+
+7
+00:02:36,000 --> 00:02:54,000
+We implemented an event-driven AWS integration using Amazon EventBridge, AWS Lambda, SNS and SQS, with CloudWatch for monitoring. The AWS infrastructure is prepared in code but has not yet been deployed. This demonstration uses deterministic mock train data.
+
+8
+00:02:54,000 --> 00:03:00,000
+Fog Mode helps passengers make better decisions and protect their connections during winter disruptions.
