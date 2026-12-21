@@ -1,0 +1,44 @@
+# Render Blueprint for Fog Mode: FastAPI API + Next.js web.
+# Database: external PostgreSQL (Neon). Enter DATABASE_URL when Render prompts.
+services:
+  - type: web
+    name: fogmode-api
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    dockerCommand: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"
+    healthCheckPath: /api/v1/ready
+    autoDeployTrigger: commit
+    envVars:
+      - key: APP_ENV
+        value: development
+      - key: DATABASE_URL
+        sync: false
+      - key: TRAIN_DATA_PROVIDER
+        value: mock
+      - key: COMPANION_PROVIDER
+        value: deterministic
+      - key: CORS_ORIGINS
+        value: http://localhost:3000,http://127.0.0.1:3000
+
+  - type: web
+    name: fogmode-web
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    healthCheckPath: /
+    autoDeployTrigger: commit
+    envVars:
+      - key: BACKEND_INTERNAL_URL
+        fromService:
+          type: web
+          name: fogmode-api
+          property: hostport
+      - key: NEXT_PUBLIC_API_BASE_URL
+        value: /api/v1

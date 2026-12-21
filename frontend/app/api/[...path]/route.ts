@@ -5,13 +5,17 @@ import { NextResponse } from "next/server";
  *
  * `BACKEND_INTERNAL_URL` is read per request, never baked into the build, so
  * the same frontend image works with any backend host or container name.
+ * A bare `host:port` value (for example from Render private networking) gets
+ * an `http://` prefix.
  */
 export const dynamic = "force-dynamic";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 
 function backendBaseUrl(): string {
-  return (process.env.BACKEND_INTERNAL_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
+  const raw = (process.env.BACKEND_INTERNAL_URL ?? "http://127.0.0.1:8000").trim();
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : `http://${raw}`;
+  return withScheme.replace(/\/$/, "");
 }
 
 async function proxy(request: Request, context: RouteContext): Promise<Response> {
