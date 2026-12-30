@@ -77,7 +77,6 @@ def require_simulation_enabled() -> None:
 router = APIRouter(
     prefix="/simulation",
     tags=["simulation"],
-    dependencies=[Depends(require_simulation_enabled)],
 )
 
 
@@ -190,6 +189,7 @@ def simulate_delay(
     user: CurrentUser,
     journey_id: UUID,
     payload: DelaySimulationRequest,
+    _: None = Depends(require_simulation_enabled),
 ) -> dict:
     journey = _owned_journey(db, user, journey_id)
     return _apply_status(db, user, journey, payload)
@@ -201,6 +201,7 @@ def apply_scenario(
     user: CurrentUser,
     journey_id: UUID,
     payload: ScenarioRequest,
+    _: None = Depends(require_simulation_enabled),
 ) -> dict:
     journey = _owned_journey(db, user, journey_id)
     scenario = SCENARIOS[payload.scenario]
@@ -216,7 +217,12 @@ def apply_scenario(
 
 
 @router.post("/journeys/{journey_id}/reset", response_model=SimulationResult)
-def reset_journey(db: DbSession, user: CurrentUser, journey_id: UUID) -> dict:
+def reset_journey(
+    db: DbSession,
+    user: CurrentUser,
+    journey_id: UUID,
+    _: None = Depends(require_simulation_enabled),
+) -> dict:
     journey = _owned_journey(db, user, journey_id)
     request = DelaySimulationRequest(
         delay_minutes=0,
@@ -282,7 +288,11 @@ def demo_status(db: DbSession, user: CurrentUser) -> dict:
 
 
 @router.post("/refresh", response_model=RefreshAllOut)
-def refresh_all(db: DbSession, user: CurrentUser) -> dict:
+def refresh_all(
+    db: DbSession,
+    user: CurrentUser,
+    _: None = Depends(require_simulation_enabled),
+) -> dict:
     now = datetime.now(UTC)
     results = refresh_all_active_journeys(db, now=now, user_id=user.id)
     notification_count = sum(len(result.notifications) for result in results)

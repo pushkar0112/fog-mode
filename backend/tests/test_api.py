@@ -522,11 +522,29 @@ def test_notification_lifecycle_allows_reentered_states(api, db):
         db.expire_all()
 
 
-def test_simulation_disabled_in_production(api, monkeypatch):
+def test_simulation_disabled_in_production(api, db, monkeypatch):
     from app.api.v1 import simulation
+    from app.core.security import create_access_token
+    from app.services.journeys import ensure_demo_user
 
+    demo_user = ensure_demo_user(db)
+    monkeypatch.setattr(
+        simulation.settings, "auth_secret_key", "test-production-jwt-secret-key-32bytes"
+    )
     monkeypatch.setattr(simulation.settings, "app_env", "production")
-    response = api.post("/api/v1/simulation/refresh")
+
+    scenarios = api.get("/api/v1/simulation/scenarios")
+    assert scenarios.status_code == 200
+
+    token = create_access_token(user_id=str(demo_user.id), role=demo_user.role)
+    headers = {"Authorization": f"Bearer {token}"}
+    demo = api.get("/api/v1/simulation/demo", headers=headers)
+    assert demo.status_code == 200
+
+    unauthenticated_demo = api.get("/api/v1/simulation/demo")
+    assert unauthenticated_demo.status_code == 401
+
+    response = api.post("/api/v1/simulation/refresh", headers=headers)
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "simulation_disabled"
 
